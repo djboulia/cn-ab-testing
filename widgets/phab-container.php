@@ -36,7 +36,7 @@ class PHAB_Container_Widget extends Widget_Nested_Base
 
     public function get_title()
     {
-        return esc_html__('PostHog A/B Test', 'posthog-ab');
+        return esc_html__('A/B Test', 'posthog-ab');
     }
 
     public function get_icon()
@@ -46,7 +46,7 @@ class PHAB_Container_Widget extends Widget_Nested_Base
 
     public function get_keywords()
     {
-        return ['nested', 'toggle', 'ab', 'test', 'posthog',];
+        return ['nested', 'toggle', 'ab', 'test', 'experiment', 'split'];
     }
 
     public function get_style_depends(): array
@@ -130,10 +130,10 @@ class PHAB_Container_Widget extends Widget_Nested_Base
         ]);
 
         $this->add_control('flag_key', [
-            'label'       => __('Feature Flag Key', 'posthog-ab'),
+            'label'       => __('Experiment Key', 'posthog-ab'),
             'type'        => Controls_Manager::TEXT,
             'placeholder' => 'my-homepage-test',
-            'description' => __('The PostHog feature flag key — must match exactly.', 'posthog-ab'),
+            'description' => __('The experiment key from Settings → A/B Testing — must match exactly. The second variant\'s name must match one of the experiment\'s variant keys (default: test).', 'posthog-ab'),
             'dynamic'     => ['active' => false],
         ]);
 
@@ -193,7 +193,7 @@ class PHAB_Container_Widget extends Widget_Nested_Base
             // ── Validation notice (editor only) ──────────────────────────────────
             if (! $flag_key) {
                 echo '<div style="padding:.75em 1em;background:#fff3cd;border-left:4px solid #ffc107;margin-bottom:8px;font-size:13px;">' .
-                    esc_html__('⚠ Set a Feature Flag Key in the Experiment panel.', 'posthog-ab') .
+                    esc_html__('⚠ Set an Experiment Key in the Experiment panel.', 'posthog-ab') .
                     '</div>';
             }
 
@@ -319,7 +319,7 @@ class PHAB_Container_Widget extends Widget_Nested_Base
 
             <# if ( ! flagKey ) { #>
                 <div style="padding:.75em 1em;background:#fff3cd;border-left:4px solid #ffc107;margin-bottom:8px;font-size:13px;">
-                    ⚠ Set a Feature Flag Key in the Experiment panel.
+                    ⚠ Set an Experiment Key in the Experiment panel.
                 </div>
                 <# } #>
 

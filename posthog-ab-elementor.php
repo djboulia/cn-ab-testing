@@ -1,10 +1,10 @@
 <?php
 
 /**
- * Plugin Name: PostHog A/B Testing for Elementor
+ * Plugin Name: A/B Testing for Elementor
  * Plugin URI:  https://github.com/djboulia/posthog-ab-elementor
- * Description: Run PostHog feature-flag–driven A/B tests on Elementor widgets, sections, and pages.
- * Version:     1.0.0
+ * Description: Run A/B tests on Elementor widgets, sections, and pages, with server-side bucketing and Heap exposure tracking.
+ * Version:     2.0.0
  * Author:      djboulia@gmail.com
  * License:     MIT
  * Text Domain: posthog-ab
@@ -14,7 +14,7 @@ if (! defined('ABSPATH')) {
 	exit;
 }
 
-define('PHAB_VERSION',     '1.0.0');
+define('PHAB_VERSION',     '2.0.0');
 define('PHAB_FILE',        __FILE__);
 define('PHAB_DIR',         plugin_dir_path(__FILE__));
 define('PHAB_URL',         plugin_dir_url(__FILE__));
@@ -42,17 +42,16 @@ function phab_init()
 	if (! did_action('elementor/loaded')) {
 		add_action('admin_notices', function () {
 			echo '<div class="notice notice-error"><p>' .
-				esc_html__('PostHog A/B for Elementor requires the Elementor plugin to be active.', 'posthog-ab') .
+				esc_html__('A/B Testing for Elementor requires the Elementor plugin to be active.', 'posthog-ab') .
 				'</p></div>';
 		});
 		return;
 	}
 
 	// Boot subsystems.
-	\PHAB\PostHog::instance();
+	\PHAB\Frontend::instance();
 	\PHAB\Admin\Settings::instance();
 	\PHAB\Admin\PageMeta::instance();
-	\PHAB\PageVariant::instance();
 
 	// Register Elementor widget category + widgets.
 	add_action('elementor/elements/categories_registered', 'phab_register_category');
@@ -66,10 +65,16 @@ function phab_init()
 }
 add_action('plugins_loaded', 'phab_init');
 
+// The assignments endpoint doesn't depend on Elementor (external and mobile
+// apps use it too), so it is registered even when Elementor is inactive.
+add_action('plugins_loaded', function () {
+	\PHAB\RestApi::instance();
+});
+
 function phab_register_category($elements_manager)
 {
 	$elements_manager->add_category('posthog-ab', [
-		'title' => __('PostHog A/B', 'posthog-ab'),
+		'title' => __('A/B Testing', 'posthog-ab'),
 		'icon'  => 'fa fa-flask',
 	]);
 }

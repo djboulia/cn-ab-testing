@@ -7,9 +7,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 /**
  * Adds a meta box to Pages and Posts that lets editors configure
- * a page-level A/B test redirect via a PostHog feature flag.
+ * a page-level A/B test redirect.
  *
- * When the flag value matches the configured variant key, the visitor
+ * When the visitor's assigned variant matches the configured variant key, the visitor
  * is transparently redirected to the Variant Page URL.
  */
 class PageMeta {
@@ -37,7 +37,7 @@ class PageMeta {
 	public function add_meta_box() {
 		add_meta_box(
 			'phab_page_test',
-			__( 'PostHog A/B Page Test', 'posthog-ab' ),
+			__( 'A/B Page Test', 'posthog-ab' ),
 			[ $this, 'render_meta_box' ],
 			[ 'page', 'post' ],
 			'side',
@@ -53,7 +53,7 @@ class PageMeta {
 		$variant_url = $data['variant_url'] ?? '';
 		?>
 		<p>
-			<label for="phab_flag_key"><strong><?php esc_html_e( 'Feature Flag Key', 'posthog-ab' ); ?></strong></label><br>
+			<label for="phab_flag_key"><strong><?php esc_html_e( 'Experiment Key', 'posthog-ab' ); ?></strong></label><br>
 			<input type="text" id="phab_flag_key" name="phab_page_test[flag_key]"
 				value="<?php echo esc_attr( $flag_key ); ?>" class="widefat"
 				placeholder="my-page-test">
@@ -63,7 +63,7 @@ class PageMeta {
 			<input type="text" id="phab_variant_key" name="phab_page_test[variant_key]"
 				value="<?php echo esc_attr( $variant_key ); ?>" class="widefat"
 				placeholder="test">
-			<em style="font-size:11px;"><?php esc_html_e( 'PostHog flag value that triggers the redirect (e.g. "test").', 'posthog-ab' ); ?></em>
+			<em style="font-size:11px;"><?php esc_html_e( 'Assigned variant that triggers the redirect (e.g. "test").', 'posthog-ab' ); ?></em>
 		</p>
 		<p>
 			<label for="phab_variant_url"><strong><?php esc_html_e( 'Variant Page URL', 'posthog-ab' ); ?></strong></label><br>

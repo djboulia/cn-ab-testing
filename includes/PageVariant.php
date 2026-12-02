@@ -7,86 +7,47 @@ if (! defined('ABSPATH')) {
 }
 
 /**
- * Page-level A/B variant redirect.
+ * Page-level A/B tests (redirect to a different page).
  *
- * PostHog feature flags are resolved client-side (JS), so we cannot do a
- * server-side PHP redirect on the first request.  Instead we inject a small
- * inline script into <head> that reads the flag via posthog.getFeatureFlag()
- * and, if it matches the configured variant key, immediately replaces the page
- * URL with the variant URL using window.location.replace() — no flash of the
- * wrong page and no extra round-trip for returning visitors whose flag is
- * already cached by the PostHog SDK.
+ * The redirect happens in the browser, not in PHP, so pages stay cacheable:
+ * the cached HTML is the same for every visitor and phab-frontend.js decides
+ * whether to redirect. This class only works out which page test (if any)
+ * applies to the current request; Frontend passes it to the script as
+ * `phabConfig.pageTest`.
  *
- * The script only fires on pages that have a page-level A/B test configured
- * via the "PostHog A/B Page Test" meta box (see Admin/PageMeta.php).
+ * Returning visitors are decided instantly from their stored assignments.
+ * On a first visit the page is hidden until the assignment arrives (or the
+ * timeout passes, in which case the control page is shown).
+ *
+ * The test is configured per page via the "A/B Page Test" meta box
+ * (see Admin/PageMeta.php).
  */
 class PageVariant
 {
-
-	private static $instance = null;
-
-	public static function instance()
+	/**
+	 * The page test for the current request, or null.
+	 *
+	 * @return array{experiment: string, variant: string, url: string}|null
+	 */
+	public static function current(): ?array
 	{
-		if (null === self::$instance) {
-			self::$instance = new self();
+		if (! is_singular() || is_preview()) {
+			return null;
 		}
-		return self::$instance;
-	}
-
-	private function __construct()
-	{
-		// Priority 5 — after posthog snippet (priority 1) but before body content.
-		add_action('wp_head', [$this, 'maybe_inject_redirect'], 5);
-	}
-
-	public function maybe_inject_redirect()
-	{
-		if (! is_singular()) {
-			return;
+		// Never redirect inside the Elementor editor preview.
+		if (isset($_GET['elementor-preview'])) { // phpcs:ignore WordPress.Security.NonceVerification
+			return null;
 		}
 
-		$post_id = get_the_ID();
-		$data    = get_post_meta($post_id, \PHAB\Admin\PageMeta::META_KEY, true);
-
-		if (empty($data['flag_key']) || empty($data['variant_url'])) {
-			return;
+		$data = get_post_meta(get_the_ID(), Admin\PageMeta::META_KEY, true);
+		if (! is_array($data) || empty($data['flag_key']) || empty($data['variant_url'])) {
+			return null;
 		}
 
-		$flag_key    = wp_json_encode($data['flag_key']);
-		$variant_key = wp_json_encode($data['variant_key'] ?? 'test');
-		$variant_url = wp_json_encode($data['variant_url']);
-
-?>
-		<script>
-			(function() {
-				var TIMEOUT = 2500;
-				var done = false;
-
-				function maybeRedirect() {
-					if (done) return;
-					done = true;
-					if (!window.posthog || !window.posthog.getFeatureFlag) return;
-					var val = window.posthog.getFeatureFlag(<?php echo $flag_key; // phpcs:ignore WordPress.Security.EscapeOutput 
-															?>);
-					if (val === <?php echo $variant_key; // phpcs:ignore WordPress.Security.EscapeOutput 
-								?>) {
-						window.location.replace(<?php echo $variant_url; // phpcs:ignore WordPress.Security.EscapeOutput 
-												?>);
-					}
-				}
-
-				// Attempt resolution once flags are ready.
-				if (window.posthog && window.posthog.onFeatureFlags) {
-					window.posthog.onFeatureFlags(function() {
-						clearTimeout(timer);
-						maybeRedirect();
-					});
-				}
-
-				// Safety: if PostHog takes too long, do nothing (show control).
-				var timer = setTimeout(maybeRedirect, TIMEOUT);
-			})();
-		</script>
-<?php
+		return [
+			'experiment' => (string) $data['flag_key'],
+			'variant'    => (string) ($data['variant_key'] ?? 'test') ?: 'test',
+			'url'        => (string) $data['variant_url'],
+		];
 	}
 }

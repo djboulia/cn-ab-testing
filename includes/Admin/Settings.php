@@ -2,18 +2,24 @@
 
 namespace PHAB\Admin;
 
+use PHAB\Experiments;
+use PHAB\RestApi;
+
 if (! defined('ABSPATH')) {
 	exit;
 }
 
 /**
- * WP Admin settings page for PostHog A/B Elementor.
- * Located at Settings → PostHog A/B.
+ * WP Admin settings page.
+ * Located at Settings → A/B Testing.
  */
 class Settings
 {
 
 	const SLUG = 'phab-settings';
+
+	/** Blank rows shown under the existing experiments for adding new ones. */
+	const BLANK_ROWS = 3;
 
 	private static $instance = null;
 
@@ -38,8 +44,8 @@ class Settings
 	public function add_menu()
 	{
 		add_options_page(
-			__('PostHog A/B Settings', 'posthog-ab'),
-			__('PostHog A/B', 'posthog-ab'),
+			__('A/B Testing Settings', 'posthog-ab'),
+			__('A/B Testing', 'posthog-ab'),
 			'manage_options',
 			self::SLUG,
 			[$this, 'render_page']
@@ -56,39 +62,90 @@ class Settings
 			'sanitize_callback' => [$this, 'sanitize'],
 		]);
 
-		// ── Connection ────────────────────────────────────────────────────────
+		// ── Experiments ───────────────────────────────────────────────────────
 		add_settings_section(
-			'phab_connection',
-			__('PostHog Connection', 'posthog-ab'),
+			'phab_experiments',
+			__('Experiments', 'posthog-ab'),
+			[$this, 'render_experiments_section'],
+			self::SLUG
+		);
+
+		// ── General ───────────────────────────────────────────────────────────
+		add_settings_section(
+			'phab_general',
+			__('General', 'posthog-ab'),
 			function () {
-				echo '<p>' . esc_html__('Enter your PostHog project credentials. Find these in PostHog → Project Settings.', 'posthog-ab') . '</p>';
+				echo '<p>' . esc_html(sprintf(
+					/* translators: %s: REST endpoint URL */
+					__('Assignments endpoint: %s', 'posthog-ab'),
+					RestApi::url()
+				)) . '</p>';
 			},
 			self::SLUG
 		);
 
-		add_settings_field('api_key', __('Project API Key', 'posthog-ab'), [$this, 'field_api_key'], self::SLUG, 'phab_connection');
-		add_settings_field('host',    __('PostHog Host', 'posthog-ab'),    [$this, 'field_host'],    self::SLUG, 'phab_connection');
+		add_settings_field('heap_enabled',  __('Send exposures to Heap', 'posthog-ab'), [$this, 'field_heap_enabled'],  self::SLUG, 'phab_general');
+		add_settings_field('cache_ttl',     __('Recheck interval', 'posthog-ab'),       [$this, 'field_cache_ttl'],     self::SLUG, 'phab_general');
+		add_settings_field('cookie_domain', __('Visitor cookie domain', 'posthog-ab'),  [$this, 'field_cookie_domain'], self::SLUG, 'phab_general');
 	}
 
 	public function sanitize($input)
 	{
+		$input  = is_array($input) ? $input : [];
 		$output = [];
-		$output['api_key'] = sanitize_text_field($input['api_key'] ?? '');
-		$output['host']    = esc_url_raw($input['host'] ?? 'https://app.posthog.com');
 
-		// Experiments: array of [ flag_key, description, status ]
+		// General.
+		$output['heap_enabled']  = ! empty($input['heap_enabled']);
+		$output['cache_ttl']     = max(0, (int) ($input['cache_ttl'] ?? RestApi::DEFAULT_TTL));
+		$output['cookie_domain'] = preg_replace('/[^a-z0-9.\-]/', '', strtolower((string) ($input['cookie_domain'] ?? '')));
+
+		// Experiments.
 		$experiments = [];
-		if (! empty($input['experiments']) && is_array($input['experiments'])) {
-			foreach ($input['experiments'] as $exp) {
-				if (empty($exp['flag_key'])) {
-					continue;
-				}
-				$experiments[] = [
-					'flag_key'    => sanitize_key($exp['flag_key']),
-					'description' => sanitize_text_field($exp['description'] ?? ''),
-					'status'      => in_array($exp['status'], ['active', 'paused', 'completed'], true) ? $exp['status'] : 'active',
-				];
+		$seen        = [];
+		foreach ((array) ($input['experiments'] ?? []) as $row) {
+			if (! is_array($row)) {
+				continue;
 			}
+			$key = sanitize_key($row['key'] ?? '');
+			if ('' === $key) {
+				continue; // blank row
+			}
+			if (isset($seen[$key])) {
+				add_settings_error(PHAB_OPTION_KEY, 'phab_dup_' . $key, sprintf(
+					/* translators: %s: experiment key */
+					__('Experiment "%s" is listed more than once; only the first row was kept.', 'posthog-ab'),
+					$key
+				), 'warning');
+				continue;
+			}
+			$seen[$key] = true;
+
+			$variants = Experiments::parse_variants((string) ($row['variants'] ?? ''));
+			$status   = ('active' === ($row['status'] ?? '')) ? Experiments::STATUS_ACTIVE : Experiments::STATUS_PAUSED;
+
+			if (! $variants || array_sum(array_column($variants, 'weight')) <= 0) {
+				$variants = Experiments::parse_variants('control:50, test:50');
+				$status   = Experiments::STATUS_PAUSED;
+				add_settings_error(PHAB_OPTION_KEY, 'phab_variants_' . $key, sprintf(
+					/* translators: %s: experiment key */
+					__('Experiment "%s" had no valid variants. It was reset to "control:50, test:50" and paused.', 'posthog-ab'),
+					$key
+				), 'warning');
+			} elseif (! in_array('control', array_column($variants, 'key'), true)) {
+				add_settings_error(PHAB_OPTION_KEY, 'phab_control_' . $key, sprintf(
+					/* translators: %s: experiment key */
+					__('Experiment "%s" has no "control" variant. Widgets and page tests show their first (control) slot only to visitors assigned "control".', 'posthog-ab'),
+					$key
+				), 'warning');
+			}
+
+			$experiments[] = [
+				'key'         => $key,
+				'description' => sanitize_text_field($row['description'] ?? ''),
+				'status'      => $status,
+				'traffic'     => max(0, min(100, (float) ($row['traffic'] ?? 100))),
+				'variants'    => $variants,
+			];
 		}
 		$output['experiments'] = $experiments;
 
@@ -99,21 +156,122 @@ class Settings
 	// Field renderers
 	// -------------------------------------------------------------------------
 
-	public function field_api_key()
+	private function settings(): array
 	{
 		$settings = get_option(PHAB_OPTION_KEY, []);
-		$value    = $settings['api_key'] ?? '';
-		echo '<input type="text" name="' . esc_attr(PHAB_OPTION_KEY) . '[api_key]" value="' . esc_attr($value) . '" class="regular-text" placeholder="phc_xxxxxxxxxxxxx">';
-		echo '<p class="description">' . esc_html__('Your PostHog project API key (public, starts with phc_).', 'posthog-ab') . '</p>';
+		return is_array($settings) ? $settings : [];
 	}
 
-	public function field_host()
+	public function field_heap_enabled()
 	{
-		$settings = get_option(PHAB_OPTION_KEY, []);
-		$value    = $settings['host'] ?? 'https://app.posthog.com';
-		echo '<input type="url" name="' . esc_attr(PHAB_OPTION_KEY) . '[host]" value="' . esc_attr($value) . '" class="regular-text">';
-		echo '<p class="description">' . esc_html__('Use https://us.i.posthog.com for US Cloud, or your self-hosted URL.', 'posthog-ab') . '</p>';
+		$settings = $this->settings();
+		$checked  = ! isset($settings['heap_enabled']) || $settings['heap_enabled'];
+		printf(
+			'<label><input type="checkbox" name="%s[heap_enabled]" value="1" %s> %s</label>',
+			esc_attr(PHAB_OPTION_KEY),
+			checked($checked, true, false),
+			esc_html__('Set exp_<key> user/event properties and send an "Experiment Viewed" event when a visitor sees a test.', 'posthog-ab')
+		);
+		echo '<p class="description">' . esc_html__('Heap must already be installed on the site. A "phab:exposure" DOM event is always dispatched, for other analytics tools.', 'posthog-ab') . '</p>';
 	}
+
+	public function field_cache_ttl()
+	{
+		$settings = $this->settings();
+		$value    = isset($settings['cache_ttl']) ? (int) $settings['cache_ttl'] : RestApi::DEFAULT_TTL;
+		printf(
+			'<input type="number" min="0" step="1" name="%s[cache_ttl]" value="%d" class="small-text"> %s',
+			esc_attr(PHAB_OPTION_KEY),
+			$value,
+			esc_html__('seconds', 'posthog-ab')
+		);
+		echo '<p class="description">' . esc_html__('How long browsers reuse a visitor\'s stored assignments before checking again. Pausing a test takes effect within this time. 0 = check on every page view.', 'posthog-ab') . '</p>';
+	}
+
+	public function field_cookie_domain()
+	{
+		$settings = $this->settings();
+		$value    = $settings['cookie_domain'] ?? '';
+		printf(
+			'<input type="text" name="%s[cookie_domain]" value="%s" class="regular-text" placeholder=".example.org">',
+			esc_attr(PHAB_OPTION_KEY),
+			esc_attr($value)
+		);
+		echo '<p class="description">' . esc_html__('Leave blank for this site only. Set a parent domain (e.g. .example.org) to share the visitor ID, and so the assigned variants, with apps on subdomains.', 'posthog-ab') . '</p>';
+	}
+
+	public function render_experiments_section()
+	{
+		$settings    = $this->settings();
+		$experiments = is_array($settings['experiments'] ?? null) ? $settings['experiments'] : [];
+		$name        = PHAB_OPTION_KEY . '[experiments]';
+
+		echo '<p>' . esc_html__('Each experiment key is used by A/B widgets and page tests. Visitors are bucketed on the server, so the same visitor always gets the same variant.', 'posthog-ab') . '</p>';
+		echo '<ul style="list-style:disc;margin-left:2em;">';
+		echo '<li>' . esc_html__('Traffic % — share of visitors included in the experiment. Raising it only adds visitors; nobody already included changes variant.', 'posthog-ab') . '</li>';
+		echo '<li>' . esc_html__('Variants — key:weight pairs, e.g. "control:50, test:50". Keep "control" as the first variant. Don\'t change weights while a test is running.', 'posthog-ab') . '</li>';
+		echo '<li>' . esc_html__('To remove an experiment, clear its key and save.', 'posthog-ab') . '</li>';
+		echo '</ul>';
+		?>
+		<table class="widefat striped" style="max-width:1100px;">
+			<thead>
+				<tr>
+					<th><?php esc_html_e('Experiment Key', 'posthog-ab'); ?></th>
+					<th><?php esc_html_e('Description', 'posthog-ab'); ?></th>
+					<th><?php esc_html_e('Status', 'posthog-ab'); ?></th>
+					<th><?php esc_html_e('Traffic %', 'posthog-ab'); ?></th>
+					<th><?php esc_html_e('Variants', 'posthog-ab'); ?></th>
+				</tr>
+			</thead>
+			<tbody>
+				<?php
+				$rows = array_merge(array_values($experiments), array_fill(0, self::BLANK_ROWS, null));
+				foreach ($rows as $i => $exp) :
+					$prefix   = $name . '[' . $i . ']';
+					$key      = $exp['key'] ?? '';
+					$desc     = $exp['description'] ?? '';
+					$status   = $exp['status'] ?? Experiments::STATUS_PAUSED;
+					$traffic  = $exp ? (float) $exp['traffic'] : 100;
+					$variants = $exp ? Experiments::format_variants($exp['variants']) : 'control:50, test:50';
+				?>
+					<tr>
+						<td><input type="text" name="<?php echo esc_attr($prefix . '[key]'); ?>" value="<?php echo esc_attr($key); ?>" placeholder="<?php echo $exp ? '' : esc_attr__('new_experiment', 'posthog-ab'); ?>" class="regular-text" style="width:100%;"></td>
+						<td><input type="text" name="<?php echo esc_attr($prefix . '[description]'); ?>" value="<?php echo esc_attr($desc); ?>" style="width:100%;"></td>
+						<td>
+							<select name="<?php echo esc_attr($prefix . '[status]'); ?>">
+								<option value="active" <?php selected($status, Experiments::STATUS_ACTIVE); ?>><?php esc_html_e('Active', 'posthog-ab'); ?></option>
+								<option value="paused" <?php selected($status, Experiments::STATUS_PAUSED); ?>><?php esc_html_e('Paused', 'posthog-ab'); ?></option>
+							</select>
+						</td>
+						<td><input type="number" min="0" max="100" step="any" name="<?php echo esc_attr($prefix . '[traffic]'); ?>" value="<?php echo esc_attr((string) $traffic); ?>" class="small-text"></td>
+						<td><input type="text" name="<?php echo esc_attr($prefix . '[variants]'); ?>" value="<?php echo esc_attr($variants); ?>" style="width:100%;"></td>
+					</tr>
+				<?php endforeach; ?>
+			</tbody>
+		</table>
+		<?php
+		if (has_filter('phab_experiments')) {
+			echo '<p><em>' . esc_html__('Note: code on this site uses the phab_experiments filter, so the experiments actually served may differ from this table.', 'posthog-ab') . '</em></p>';
+		}
+	}
+
+	/**
+	 * Status label for an experiment key used by a widget or page test.
+	 */
+	private function experiment_status_label(string $key): string
+	{
+		static $all = null;
+		if (null === $all) {
+			$all = Experiments::all();
+		}
+		if (! isset($all[$key])) {
+			return __('Not configured', 'posthog-ab');
+		}
+		return Experiments::STATUS_ACTIVE === $all[$key]['status']
+			? __('Active', 'posthog-ab')
+			: __('Paused', 'posthog-ab');
+	}
+
 
 	// -------------------------------------------------------------------------
 	// Page variant index
@@ -180,7 +338,8 @@ class Settings
 						'post_type'      => $post_type,
 						'post_status'    => $post_status,
 						'flag_key'       => $s['flag_key'],
-						'variant_key'    => $s['variant_key'] ?? 'test',
+						// The widget uses its second variant's name as the variant key.
+						'variant_key'    => sanitize_key($s['items'][1]['item_title'] ?? 'test'),
 					];
 				}
 			}
@@ -242,7 +401,8 @@ class Settings
 						<th><?php esc_html_e('Page / Post', 'posthog-ab'); ?></th>
 						<th><?php esc_html_e('Type', 'posthog-ab'); ?></th>
 						<th><?php esc_html_e('Status', 'posthog-ab'); ?></th>
-						<th><?php esc_html_e('Feature Flag Key', 'posthog-ab'); ?></th>
+						<th><?php esc_html_e('Experiment Key', 'posthog-ab'); ?></th>
+						<th><?php esc_html_e('Experiment Status', 'posthog-ab'); ?></th>
 						<th><?php esc_html_e('Variant Key', 'posthog-ab'); ?></th>
 						<th><?php esc_html_e('Actions', 'posthog-ab'); ?></th>
 					</tr>
@@ -263,6 +423,7 @@ class Settings
 							<td><?php echo esc_html($row['post_type']); ?></td>
 							<td><?php echo esc_html(ucfirst($row['post_status'])); ?></td>
 							<td><code><?php echo esc_html($row['flag_key']); ?></code></td>
+							<td><?php echo esc_html($this->experiment_status_label((string) $row['flag_key'])); ?></td>
 							<td><code><?php echo esc_html($row['variant_key']); ?></code></td>
 							<td>
 								<a href="<?php echo esc_url($edit_url); ?>" class="button button-small">
@@ -286,9 +447,9 @@ class Settings
 		$rows = $this->get_page_variants();
 		?>
 		<h2><?php esc_html_e('Active Page Variant Tests', 'posthog-ab'); ?></h2>
-		<p><?php esc_html_e('All pages and posts with a PostHog page-level A/B test configured.', 'posthog-ab'); ?></p>
+		<p><?php esc_html_e('All pages and posts with a page-level A/B test configured.', 'posthog-ab'); ?></p>
 		<?php if (empty($rows)) : ?>
-			<p><em><?php esc_html_e('No page variant tests configured yet. Edit any page or post and fill in the "PostHog A/B Page Test" sidebar box to add one.', 'posthog-ab'); ?></em></p>
+			<p><em><?php esc_html_e('No page variant tests configured yet. Edit any page or post and fill in the "A/B Page Test" sidebar box to add one.', 'posthog-ab'); ?></em></p>
 		<?php else : ?>
 			<table class="widefat striped" style="max-width:900px;">
 				<thead>
@@ -296,7 +457,8 @@ class Settings
 						<th><?php esc_html_e('Page / Post', 'posthog-ab'); ?></th>
 						<th><?php esc_html_e('Type', 'posthog-ab'); ?></th>
 						<th><?php esc_html_e('Status', 'posthog-ab'); ?></th>
-						<th><?php esc_html_e('Feature Flag Key', 'posthog-ab'); ?></th>
+						<th><?php esc_html_e('Experiment Key', 'posthog-ab'); ?></th>
+						<th><?php esc_html_e('Experiment Status', 'posthog-ab'); ?></th>
 						<th><?php esc_html_e('Variant Key', 'posthog-ab'); ?></th>
 						<th><?php esc_html_e('Variant URL', 'posthog-ab'); ?></th>
 						<th><?php esc_html_e('Actions', 'posthog-ab'); ?></th>
@@ -319,6 +481,7 @@ class Settings
 							<td><?php echo esc_html($row['post_type']); ?></td>
 							<td><?php echo esc_html($status_label); ?></td>
 							<td><code><?php echo esc_html($row['flag_key']); ?></code></td>
+							<td><?php echo esc_html($this->experiment_status_label((string) $row['flag_key'])); ?></td>
 							<td><code><?php echo esc_html($row['variant_key']); ?></code></td>
 							<td>
 								<?php if ($row['variant_url']) : ?>
@@ -357,7 +520,7 @@ class Settings
 		}
 		?>
 		<div class="wrap">
-			<h1><?php esc_html_e('PostHog A/B Settings', 'posthog-ab'); ?></h1>
+			<h1><?php esc_html_e('A/B Testing Settings', 'posthog-ab'); ?></h1>
 			<form method="post" action="options.php">
 				<?php
 				settings_fields('phab_settings_group');
