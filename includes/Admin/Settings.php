@@ -1,9 +1,9 @@
 <?php
 
-namespace PHAB\Admin;
+namespace CNAB\Admin;
 
-use PHAB\Experiments;
-use PHAB\RestApi;
+use CNAB\Experiments;
+use CNAB\RestApi;
 
 if (! defined('ABSPATH')) {
 	exit;
@@ -16,7 +16,7 @@ if (! defined('ABSPATH')) {
 class Settings
 {
 
-	const SLUG = 'phab-settings';
+	const SLUG = 'cnab-settings';
 
 	private static $instance = null;
 
@@ -42,8 +42,8 @@ class Settings
 	public function add_menu()
 	{
 		add_options_page(
-			__('A/B Testing Settings', 'posthog-ab'),
-			__('A/B Testing', 'posthog-ab'),
+			__('A/B Testing Settings', 'cn-ab-testing'),
+			__('A/B Testing', 'cn-ab-testing'),
 			'manage_options',
 			self::SLUG,
 			[$this, 'render_page']
@@ -56,35 +56,34 @@ class Settings
 
 	public function register_settings()
 	{
-		register_setting('phab_settings_group', PHAB_OPTION_KEY, [
+		register_setting('cnab_settings_group', CNAB_OPTION_KEY, [
 			'sanitize_callback' => [$this, 'sanitize'],
 		]);
 
 		// ── Experiments ───────────────────────────────────────────────────────
 		add_settings_section(
-			'phab_experiments',
-			__('Experiments', 'posthog-ab'),
+			'cnab_experiments',
+			__('Experiments', 'cn-ab-testing'),
 			[$this, 'render_experiments_section'],
 			self::SLUG
 		);
 
 		// ── General ───────────────────────────────────────────────────────────
 		add_settings_section(
-			'phab_general',
-			__('General', 'posthog-ab'),
+			'cnab_general',
+			__('General', 'cn-ab-testing'),
 			function () {
 				echo '<p>' . esc_html(sprintf(
 					/* translators: %s: REST endpoint URL */
-					__('Assignments endpoint: %s', 'posthog-ab'),
+					__('Assignments endpoint: %s', 'cn-ab-testing'),
 					RestApi::url()
 				)) . '</p>';
 			},
 			self::SLUG
 		);
 
-		add_settings_field('heap_enabled',  __('Send exposures to Heap', 'posthog-ab'), [$this, 'field_heap_enabled'],  self::SLUG, 'phab_general');
-		add_settings_field('cache_ttl',     __('Recheck interval', 'posthog-ab'),       [$this, 'field_cache_ttl'],     self::SLUG, 'phab_general');
-		add_settings_field('cookie_domain', __('Visitor cookie domain', 'posthog-ab'),  [$this, 'field_cookie_domain'], self::SLUG, 'phab_general');
+		add_settings_field('heap_enabled',  __('Send exposures to Heap', 'cn-ab-testing'), [$this, 'field_heap_enabled'],  self::SLUG, 'cnab_general');
+		add_settings_field('cache_ttl',     __('Recheck interval', 'cn-ab-testing'),       [$this, 'field_cache_ttl'],     self::SLUG, 'cnab_general');
 	}
 
 	public function sanitize($input)
@@ -95,7 +94,6 @@ class Settings
 		// General.
 		$output['heap_enabled']  = ! empty($input['heap_enabled']);
 		$output['cache_ttl']     = max(0, (int) ($input['cache_ttl'] ?? RestApi::DEFAULT_TTL));
-		$output['cookie_domain'] = preg_replace('/[^a-z0-9.\-]/', '', strtolower((string) ($input['cookie_domain'] ?? '')));
 
 		// Experiments.
 		$experiments = [];
@@ -109,9 +107,9 @@ class Settings
 				continue; // blank row
 			}
 			if (isset($seen[$key])) {
-				add_settings_error(PHAB_OPTION_KEY, 'phab_dup_' . $key, sprintf(
+				add_settings_error(CNAB_OPTION_KEY, 'cnab_dup_' . $key, sprintf(
 					/* translators: %s: experiment key */
-					__('Experiment "%s" is listed more than once; only the first row was kept.', 'posthog-ab'),
+					__('Experiment "%s" is listed more than once; only the first row was kept.', 'cn-ab-testing'),
 					$key
 				), 'warning');
 				continue;
@@ -125,23 +123,23 @@ class Settings
 			if (! $variants || $total <= 0) {
 				$variants = Experiments::parse_variants('control:50, test:50');
 				$status   = Experiments::STATUS_PAUSED;
-				add_settings_error(PHAB_OPTION_KEY, 'phab_variants_' . $key, sprintf(
+				add_settings_error(CNAB_OPTION_KEY, 'cnab_variants_' . $key, sprintf(
 					/* translators: %s: experiment key */
-					__('Experiment "%s" had no variants with a share above 0%%. It was reset to control 50%% / test 50%% and paused.', 'posthog-ab'),
+					__('Experiment "%s" had no variants with a share above 0%%. It was reset to control 50%% / test 50%% and paused.', 'cn-ab-testing'),
 					$key
 				), 'warning');
 			} elseif (abs($total - 100) > 0.5) {
-				add_settings_error(PHAB_OPTION_KEY, 'phab_total_' . $key, sprintf(
+				add_settings_error(CNAB_OPTION_KEY, 'cnab_total_' . $key, sprintf(
 					/* translators: 1: experiment key, 2: total percentage */
-					__('The variant shares for "%1$s" add up to %2$s%% instead of 100%%. They are applied in proportion (e.g. 30%% and 30%% split visitors 50/50).', 'posthog-ab'),
+					__('The variant shares for "%1$s" add up to %2$s%% instead of 100%%. They are applied in proportion (e.g. 30%% and 30%% split visitors 50/50).', 'cn-ab-testing'),
 					$key,
 					round($total, 2)
 				), 'warning');
 			}
 			if ($variants && ! in_array('control', array_column($variants, 'key'), true)) {
-				add_settings_error(PHAB_OPTION_KEY, 'phab_control_' . $key, sprintf(
+				add_settings_error(CNAB_OPTION_KEY, 'cnab_control_' . $key, sprintf(
 					/* translators: %s: experiment key */
-					__('Experiment "%s" has no "control" variant. Widgets and page tests show their first (control) slot only to visitors assigned "control".', 'posthog-ab'),
+					__('Experiment "%s" has no "control" variant. Widgets and page tests show their first (control) slot only to visitors assigned "control".', 'cn-ab-testing'),
 					$key
 				), 'warning');
 			}
@@ -195,9 +193,9 @@ class Settings
 				continue;
 			}
 			if (isset($seen[$key])) {
-				add_settings_error(PHAB_OPTION_KEY, 'phab_dupvar_' . $experiment_key . '_' . $key, sprintf(
+				add_settings_error(CNAB_OPTION_KEY, 'cnab_dupvar_' . $experiment_key . '_' . $key, sprintf(
 					/* translators: 1: variant name, 2: experiment key */
-					__('Variant "%1$s" appears more than once in "%2$s"; only the first was kept.', 'posthog-ab'),
+					__('Variant "%1$s" appears more than once in "%2$s"; only the first was kept.', 'cn-ab-testing'),
 					$key,
 					$experiment_key
 				), 'warning');
@@ -218,7 +216,7 @@ class Settings
 
 	private function settings(): array
 	{
-		$settings = get_option(PHAB_OPTION_KEY, []);
+		$settings = get_option(CNAB_OPTION_KEY, []);
 		return is_array($settings) ? $settings : [];
 	}
 
@@ -228,11 +226,11 @@ class Settings
 		$checked  = ! isset($settings['heap_enabled']) || $settings['heap_enabled'];
 		printf(
 			'<label><input type="checkbox" name="%s[heap_enabled]" value="1" %s> %s</label>',
-			esc_attr(PHAB_OPTION_KEY),
+			esc_attr(CNAB_OPTION_KEY),
 			checked($checked, true, false),
-			esc_html__('Set exp_<key> user/event properties and send an "Experiment Viewed" event when a visitor sees a test.', 'posthog-ab')
+			esc_html__('Set exp_<key> user/event properties and send an "Experiment Viewed" event when a visitor sees a test.', 'cn-ab-testing')
 		);
-		echo '<p class="description">' . esc_html__('Heap must already be installed on the site. A "phab:exposure" DOM event is always dispatched, for other analytics tools.', 'posthog-ab') . '</p>';
+		echo '<p class="description">' . esc_html__('Heap must already be installed on the site. A "cnab:exposure" DOM event is always dispatched, for other analytics tools.', 'cn-ab-testing') . '</p>';
 	}
 
 	public function field_cache_ttl()
@@ -241,23 +239,11 @@ class Settings
 		$value    = isset($settings['cache_ttl']) ? (int) $settings['cache_ttl'] : RestApi::DEFAULT_TTL;
 		printf(
 			'<input type="number" min="0" step="1" name="%s[cache_ttl]" value="%d" class="small-text"> %s',
-			esc_attr(PHAB_OPTION_KEY),
+			esc_attr(CNAB_OPTION_KEY),
 			$value,
-			esc_html__('seconds', 'posthog-ab')
+			esc_html__('seconds', 'cn-ab-testing')
 		);
-		echo '<p class="description">' . esc_html__('How long browsers reuse a visitor\'s stored assignments before checking again. Pausing a test takes effect within this time. 0 = check on every page view.', 'posthog-ab') . '</p>';
-	}
-
-	public function field_cookie_domain()
-	{
-		$settings = $this->settings();
-		$value    = $settings['cookie_domain'] ?? '';
-		printf(
-			'<input type="text" name="%s[cookie_domain]" value="%s" class="regular-text" placeholder=".example.org">',
-			esc_attr(PHAB_OPTION_KEY),
-			esc_attr($value)
-		);
-		echo '<p class="description">' . esc_html__('Leave blank for this site only. Set a parent domain (e.g. .example.org) to share the visitor ID, and so the assigned variants, with apps on subdomains.', 'posthog-ab') . '</p>';
+		echo '<p class="description">' . esc_html__('How long browsers reuse a visitor\'s stored assignments before checking again. Pausing a test takes effect within this time. 0 = check on every page view.', 'cn-ab-testing') . '</p>';
 	}
 
 	/**
@@ -268,8 +254,8 @@ class Settings
 		if ('settings_page_' . self::SLUG !== $hook) {
 			return;
 		}
-		wp_enqueue_style('phab-admin-settings', PHAB_URL . 'assets/css/admin-settings.css', [], PHAB_VERSION);
-		wp_enqueue_script('phab-admin-settings', PHAB_URL . 'assets/js/admin-settings.js', [], PHAB_VERSION, true);
+		wp_enqueue_style('cnab-admin-settings', CNAB_URL . 'assets/css/admin-settings.css', [], CNAB_VERSION);
+		wp_enqueue_script('cnab-admin-settings', CNAB_URL . 'assets/js/admin-settings.js', [], CNAB_VERSION, true);
 	}
 
 	public function render_experiments_section()
@@ -278,14 +264,14 @@ class Settings
 		$experiments = is_array($settings['experiments'] ?? null) ? array_values($settings['experiments']) : [];
 		$usage       = $this->experiment_usage();
 
-		echo '<p class="phab-intro">' . esc_html__('Widgets and page tests refer to an experiment by its key. Each visitor is assigned a variant on the server and keeps it on every visit.', 'posthog-ab') . '</p>';
-		echo '<ul class="phab-help">';
-		echo '<li>' . esc_html__('Visitors in experiment: visitors left out see the control and are not counted. Raising it later only adds visitors; nobody already included changes variant.', 'posthog-ab') . '</li>';
-		echo '<li>' . esc_html__('Variants: the first is always the control (the page as it is today). Other names must match the widget\'s second variant name, or the page test\'s Variant Key.', 'posthog-ab') . '</li>';
-		echo '<li>' . esc_html__('Don\'t change shares or remove variants while a test is running; that moves visitors between variants.', 'posthog-ab') . '</li>';
+		echo '<p class="cnab-intro">' . esc_html__('Widgets and page tests refer to an experiment by its key. Each visitor is assigned a variant on the server and keeps it on every visit.', 'cn-ab-testing') . '</p>';
+		echo '<ul class="cnab-help">';
+		echo '<li>' . esc_html__('Visitors in experiment: visitors left out see the control and are not counted. Raising it later only adds visitors; nobody already included changes variant.', 'cn-ab-testing') . '</li>';
+		echo '<li>' . esc_html__('Variants: the first is always the control (the page as it is today). Other names must match the widget\'s second variant name, or the page test\'s Variant Key.', 'cn-ab-testing') . '</li>';
+		echo '<li>' . esc_html__('Don\'t change shares or remove variants while a test is running; that moves visitors between variants.', 'cn-ab-testing') . '</li>';
 		echo '</ul>';
 		?>
-		<div class="phab-experiments" data-next-index="<?php echo esc_attr((string) max(1, count($experiments))); ?>">
+		<div class="cnab-experiments" data-next-index="<?php echo esc_attr((string) max(1, count($experiments))); ?>">
 			<?php
 			if ($experiments) {
 				foreach ($experiments as $i => $exp) {
@@ -297,17 +283,17 @@ class Settings
 			?>
 		</div>
 		<p>
-			<button type="button" class="button phab-add-experiment">+ <?php esc_html_e('Add experiment', 'posthog-ab'); ?></button>
+			<button type="button" class="button cnab-add-experiment">+ <?php esc_html_e('Add experiment', 'cn-ab-testing'); ?></button>
 		</p>
-		<template id="phab-experiment-template">
+		<template id="cnab-experiment-template">
 			<?php $this->render_experiment_card('__I__', null, null); ?>
 		</template>
-		<template id="phab-variant-template">
+		<template id="cnab-variant-template">
 			<?php $this->render_variant_row('__I__', '__J__', '', 0, false); ?>
 		</template>
 		<?php
-		if (has_filter('phab_experiments')) {
-			echo '<p><em>' . esc_html__('Note: code on this site uses the phab_experiments filter, so the experiments actually served may differ from what is shown here.', 'posthog-ab') . '</em></p>';
+		if (has_filter('cnab_experiments')) {
+			echo '<p><em>' . esc_html__('Note: code on this site uses the cnab_experiments filter, so the experiments actually served may differ from what is shown here.', 'cn-ab-testing') . '</em></p>';
 		}
 	}
 
@@ -316,7 +302,7 @@ class Settings
 	 */
 	private function render_experiment_card(string $i, ?array $exp, ?array $usage): void
 	{
-		$prefix   = PHAB_OPTION_KEY . '[experiments][' . $i . ']';
+		$prefix   = CNAB_OPTION_KEY . '[experiments][' . $i . ']';
 		$is_new   = null === $exp;
 		$key      = $exp['key'] ?? '';
 		$desc     = $exp['description'] ?? '';
@@ -330,51 +316,51 @@ class Settings
 			['key' => 'test', 'weight' => 50.0],
 		];
 		?>
-		<div class="phab-exp<?php echo $is_new ? ' phab-exp-new' : ''; ?>" data-index="<?php echo esc_attr($i); ?>" data-next-variant="<?php echo esc_attr((string) count($variants)); ?>">
-			<div class="phab-exp-header">
+		<div class="cnab-exp<?php echo $is_new ? ' cnab-exp-new' : ''; ?>" data-index="<?php echo esc_attr($i); ?>" data-next-variant="<?php echo esc_attr((string) count($variants)); ?>">
+			<div class="cnab-exp-header">
 				<?php if ($is_new) : ?>
-					<label class="phab-field phab-field-key">
-						<span><?php esc_html_e('Experiment key', 'posthog-ab'); ?></span>
-						<input type="text" name="<?php echo esc_attr($prefix . '[key]'); ?>" value="" placeholder="donate_cta" pattern="[a-z0-9_\-]+" title="<?php esc_attr_e('Lowercase letters, numbers, _ and -', 'posthog-ab'); ?>">
+					<label class="cnab-field cnab-field-key">
+						<span><?php esc_html_e('Experiment key', 'cn-ab-testing'); ?></span>
+						<input type="text" name="<?php echo esc_attr($prefix . '[key]'); ?>" value="" placeholder="donate_cta" pattern="[a-z0-9_\-]+" title="<?php esc_attr_e('Lowercase letters, numbers, _ and -', 'cn-ab-testing'); ?>">
 					</label>
 				<?php else : ?>
-					<div class="phab-field phab-field-key">
-						<span><?php esc_html_e('Experiment key', 'posthog-ab'); ?></span>
-						<code class="phab-key"><?php echo esc_html($key); ?></code>
+					<div class="cnab-field cnab-field-key">
+						<span><?php esc_html_e('Experiment key', 'cn-ab-testing'); ?></span>
+						<code class="cnab-key"><?php echo esc_html($key); ?></code>
 						<input type="hidden" name="<?php echo esc_attr($prefix . '[key]'); ?>" value="<?php echo esc_attr($key); ?>">
-						<span class="phab-usage"><?php echo esc_html($this->usage_label($usage)); ?></span>
+						<span class="cnab-usage"><?php echo esc_html($this->usage_label($usage)); ?></span>
 					</div>
 				<?php endif; ?>
-				<label class="phab-field phab-field-status">
-					<span><?php esc_html_e('Status', 'posthog-ab'); ?></span>
+				<label class="cnab-field cnab-field-status">
+					<span><?php esc_html_e('Status', 'cn-ab-testing'); ?></span>
 					<select name="<?php echo esc_attr($prefix . '[status]'); ?>">
-						<option value="active" <?php selected($status, Experiments::STATUS_ACTIVE); ?>><?php esc_html_e('Active', 'posthog-ab'); ?></option>
-						<option value="paused" <?php selected($status, Experiments::STATUS_PAUSED); ?>><?php esc_html_e('Paused', 'posthog-ab'); ?></option>
+						<option value="active" <?php selected($status, Experiments::STATUS_ACTIVE); ?>><?php esc_html_e('Active', 'cn-ab-testing'); ?></option>
+						<option value="paused" <?php selected($status, Experiments::STATUS_PAUSED); ?>><?php esc_html_e('Paused', 'cn-ab-testing'); ?></option>
 					</select>
 				</label>
-				<button type="button" class="button-link phab-remove-experiment"><?php esc_html_e('Remove', 'posthog-ab'); ?></button>
+				<button type="button" class="button-link cnab-remove-experiment"><?php esc_html_e('Remove', 'cn-ab-testing'); ?></button>
 			</div>
 
-			<label class="phab-field phab-field-desc">
-				<span><?php esc_html_e('Description', 'posthog-ab'); ?></span>
-				<input type="text" name="<?php echo esc_attr($prefix . '[description]'); ?>" value="<?php echo esc_attr($desc); ?>" placeholder="<?php esc_attr_e('What is being tested, and the goal', 'posthog-ab'); ?>">
+			<label class="cnab-field cnab-field-desc">
+				<span><?php esc_html_e('Description', 'cn-ab-testing'); ?></span>
+				<input type="text" name="<?php echo esc_attr($prefix . '[description]'); ?>" value="<?php echo esc_attr($desc); ?>" placeholder="<?php esc_attr_e('What is being tested, and the goal', 'cn-ab-testing'); ?>">
 			</label>
 
-			<div class="phab-field phab-field-traffic">
-				<label for="<?php echo esc_attr('phab-traffic-' . $i); ?>"><?php esc_html_e('Visitors in experiment', 'posthog-ab'); ?></label>
-				<span class="phab-percent">
-					<input type="number" id="<?php echo esc_attr('phab-traffic-' . $i); ?>" min="0" max="100" step="any" name="<?php echo esc_attr($prefix . '[traffic]'); ?>" value="<?php echo esc_attr(self::number($traffic)); ?>">%
+			<div class="cnab-field cnab-field-traffic">
+				<label for="<?php echo esc_attr('cnab-traffic-' . $i); ?>"><?php esc_html_e('Visitors in experiment', 'cn-ab-testing'); ?></label>
+				<span class="cnab-percent">
+					<input type="number" id="<?php echo esc_attr('cnab-traffic-' . $i); ?>" min="0" max="100" step="any" name="<?php echo esc_attr($prefix . '[traffic]'); ?>" value="<?php echo esc_attr(self::number($traffic)); ?>">%
 				</span>
 			</div>
 
-			<div class="phab-field phab-field-variants">
-				<span><?php esc_html_e('Variants', 'posthog-ab'); ?></span>
-				<table class="phab-variants">
+			<div class="cnab-field cnab-field-variants">
+				<span><?php esc_html_e('Variants', 'cn-ab-testing'); ?></span>
+				<table class="cnab-variants">
 					<thead>
 						<tr>
-							<th><?php esc_html_e('Name', 'posthog-ab'); ?></th>
-							<th><?php esc_html_e('Share of visitors', 'posthog-ab'); ?></th>
-							<th><span class="screen-reader-text"><?php esc_html_e('Remove', 'posthog-ab'); ?></span></th>
+							<th><?php esc_html_e('Name', 'cn-ab-testing'); ?></th>
+							<th><?php esc_html_e('Share of visitors', 'cn-ab-testing'); ?></th>
+							<th><span class="screen-reader-text"><?php esc_html_e('Remove', 'cn-ab-testing'); ?></span></th>
 						</tr>
 					</thead>
 					<tbody>
@@ -387,29 +373,29 @@ class Settings
 					<tfoot>
 						<tr>
 							<td>
-								<button type="button" class="button button-small phab-add-variant">+ <?php esc_html_e('Add variant', 'posthog-ab'); ?></button>
-								<button type="button" class="button button-small phab-split-evenly"><?php esc_html_e('Split evenly', 'posthog-ab'); ?></button>
+								<button type="button" class="button button-small cnab-add-variant">+ <?php esc_html_e('Add variant', 'cn-ab-testing'); ?></button>
+								<button type="button" class="button button-small cnab-split-evenly"><?php esc_html_e('Split evenly', 'cn-ab-testing'); ?></button>
 							</td>
-							<td class="phab-total" aria-live="polite"></td>
+							<td class="cnab-total" aria-live="polite"></td>
 							<td></td>
 						</tr>
 					</tfoot>
 				</table>
 			</div>
 
-			<div class="phab-field phab-field-results">
-				<span><?php esc_html_e('Measuring results', 'posthog-ab'); ?></span>
-				<div class="phab-results-grid">
+			<div class="cnab-field cnab-field-results">
+				<span><?php esc_html_e('Measuring results', 'cn-ab-testing'); ?></span>
+				<div class="cnab-results-grid">
 					<label>
-						<span><?php esc_html_e('Goal (Heap event name)', 'posthog-ab'); ?></span>
-						<input type="text" name="<?php echo esc_attr($prefix . '[goal]'); ?>" value="<?php echo esc_attr($goal); ?>" placeholder="<?php esc_attr_e('Goal: Donation completed', 'posthog-ab'); ?>">
+						<span><?php esc_html_e('Goal (Heap event name)', 'cn-ab-testing'); ?></span>
+						<input type="text" name="<?php echo esc_attr($prefix . '[goal]'); ?>" value="<?php echo esc_attr($goal); ?>" placeholder="<?php esc_attr_e('Goal: Donation completed', 'cn-ab-testing'); ?>">
 					</label>
 					<label>
-						<span><?php esc_html_e('Started on', 'posthog-ab'); ?></span>
+						<span><?php esc_html_e('Started on', 'cn-ab-testing'); ?></span>
 						<input type="date" name="<?php echo esc_attr($prefix . '[started_at]'); ?>" value="<?php echo esc_attr($started); ?>">
 					</label>
-					<label class="phab-results-url">
-						<span><?php esc_html_e('Heap report link', 'posthog-ab'); ?></span>
+					<label class="cnab-results-url">
+						<span><?php esc_html_e('Heap report link', 'cn-ab-testing'); ?></span>
 						<input type="url" name="<?php echo esc_attr($prefix . '[report_url]'); ?>" value="<?php echo esc_attr($report_url); ?>" placeholder="https://heapanalytics.com/app/...">
 					</label>
 				</div>
@@ -419,15 +405,15 @@ class Settings
 						$days = self::days_since($started);
 						echo esc_html(sprintf(
 							/* translators: %d: number of days */
-							_n('Running for %d day.', 'Running for %d days.', $days, 'posthog-ab'),
+							_n('Running for %d day.', 'Running for %d days.', $days, 'cn-ab-testing'),
 							$days
 						)) . ' ';
 					}
-					esc_html_e('The start date is filled in when the experiment is first set to Active. Change it if you restart the test.', 'posthog-ab');
+					esc_html_e('The start date is filled in when the experiment is first set to Active. Change it if you restart the test.', 'cn-ab-testing');
 					?>
 				</p>
 				<?php if ($report_url) : ?>
-					<p><a class="button button-primary" href="<?php echo esc_url($report_url); ?>" target="_blank" rel="noopener"><?php esc_html_e('View results in Heap', 'posthog-ab'); ?> &rarr;</a></p>
+					<p><a class="button button-primary" href="<?php echo esc_url($report_url); ?>" target="_blank" rel="noopener"><?php esc_html_e('View results in Heap', 'cn-ab-testing'); ?> &rarr;</a></p>
 				<?php endif; ?>
 				<?php if (! $is_new) : ?>
 					<?php $this->render_results_guide($exp); ?>
@@ -450,36 +436,36 @@ class Settings
 			return $v['key'] . ' ' . self::number((float) $v['weight']) . '%';
 		}, self::as_percentages($exp['variants'])));
 		$date_fmt   = get_option('date_format') ?: 'Y-m-d';
-		$start_text = $started ? date_i18n($date_fmt, strtotime($started)) : __('the day the experiment was set to Active', 'posthog-ab');
+		$start_text = $started ? date_i18n($date_fmt, strtotime($started)) : __('the day the experiment was set to Active', 'cn-ab-testing');
 		$min_end    = $started ? date_i18n($date_fmt, strtotime($started . ' +14 days')) : '';
 		$traffic    = (float) $exp['traffic'];
 		?>
-		<details class="phab-guide"<?php echo $report_url ? '' : ' open'; ?>>
-			<summary><?php esc_html_e('How to check results in Heap', 'posthog-ab'); ?></summary>
+		<details class="cnab-guide"<?php echo $report_url ? '' : ' open'; ?>>
+			<summary><?php esc_html_e('How to check results in Heap', 'cn-ab-testing'); ?></summary>
 			<ol>
 				<li>
-					<?php esc_html_e('In Heap, create a new Funnel chart (or start from Heap\'s chart template "How does my experiment affect conversion rate?").', 'posthog-ab'); ?>
+					<?php esc_html_e('In Heap, create a new Funnel chart (or start from Heap\'s chart template "How does my experiment affect conversion rate?").', 'cn-ab-testing'); ?>
 				</li>
 				<li>
-					<?php esc_html_e('First step: the event', 'posthog-ab'); ?> <code>Experiment Viewed</code>,
-					<?php esc_html_e('filtered where', 'posthog-ab'); ?> <code>experiment</code> <?php esc_html_e('equals', 'posthog-ab'); ?> <code><?php echo esc_html($key); ?></code>.
+					<?php esc_html_e('First step: the event', 'cn-ab-testing'); ?> <code>Experiment Viewed</code>,
+					<?php esc_html_e('filtered where', 'cn-ab-testing'); ?> <code>experiment</code> <?php esc_html_e('equals', 'cn-ab-testing'); ?> <code><?php echo esc_html($key); ?></code>.
 				</li>
 				<li>
-					<?php esc_html_e('Second step: the goal event', 'posthog-ab'); ?>
+					<?php esc_html_e('Second step: the goal event', 'cn-ab-testing'); ?>
 					<?php if ('' !== $goal) : ?>
 						<code><?php echo esc_html($goal); ?></code>.
 					<?php else : ?>
-						<em><?php esc_html_e('(not set yet; fill in "Goal" above, e.g. the donation confirmation page view)', 'posthog-ab'); ?></em>.
+						<em><?php esc_html_e('(not set yet; fill in "Goal" above, e.g. the donation confirmation page view)', 'cn-ab-testing'); ?></em>.
 					<?php endif; ?>
 				</li>
 				<li>
-					<?php esc_html_e('Group by the property', 'posthog-ab'); ?> <code>variant</code>.
+					<?php esc_html_e('Group by the property', 'cn-ab-testing'); ?> <code>variant</code>.
 				</li>
 				<li>
 					<?php
 					echo esc_html(sprintf(
 						/* translators: %s: start date */
-						__('Date range: from %s to today. Count unique users, and exclude internal or staff traffic if your Heap account has a filter for it.', 'posthog-ab'),
+						__('Date range: from %s to today. Count unique users, and exclude internal or staff traffic if your Heap account has a filter for it.', 'cn-ab-testing'),
 						$start_text
 					));
 					?>
@@ -488,34 +474,34 @@ class Settings
 					<?php
 					echo esc_html(sprintf(
 						/* translators: %s: e.g. "control 50%, test 50%" */
-						__('Check the split first: the number of users in each variant should be close to %s. If it is far off, something is wrong with the setup; ask for help before reading the results.', 'posthog-ab'),
+						__('Check the split first: the number of users in each variant should be close to %s. If it is far off, something is wrong with the setup; ask for help before reading the results.', 'cn-ab-testing'),
 						$shares
 					));
 					if ($traffic < 100) {
 						echo ' ' . esc_html(sprintf(
 							/* translators: %s: percentage */
-							__('(Only %s%% of visitors are in this experiment, so totals will be lower than the page\'s traffic.)', 'posthog-ab'),
+							__('(Only %s%% of visitors are in this experiment, so totals will be lower than the page\'s traffic.)', 'cn-ab-testing'),
 							self::number($traffic)
 						));
 					}
 					?>
 				</li>
 				<li>
-					<?php esc_html_e('Compare the conversion rate of each variant with control.', 'posthog-ab'); ?>
+					<?php esc_html_e('Compare the conversion rate of each variant with control.', 'cn-ab-testing'); ?>
 					<?php
 					if ($min_end) {
 						echo esc_html(sprintf(
 							/* translators: %s: date */
-							__('As a rule of thumb, don\'t pick a winner before %s (two full weeks), and only when the difference has held steady for several days. Small differences on small numbers are usually noise.', 'posthog-ab'),
+							__('As a rule of thumb, don\'t pick a winner before %s (two full weeks), and only when the difference has held steady for several days. Small differences on small numbers are usually noise.', 'cn-ab-testing'),
 							$min_end
 						));
 					} else {
-						esc_html_e('As a rule of thumb, run for at least two full weeks, and only pick a winner when the difference has held steady for several days. Small differences on small numbers are usually noise.', 'posthog-ab');
+						esc_html_e('As a rule of thumb, run for at least two full weeks, and only pick a winner when the difference has held steady for several days. Small differences on small numbers are usually noise.', 'cn-ab-testing');
 					}
 					?>
 				</li>
 				<li>
-					<?php esc_html_e('Save the chart, add it to your team\'s experiments dashboard, and paste its link into "Heap report link" above so everyone can open it with one click.', 'posthog-ab'); ?>
+					<?php esc_html_e('Save the chart, add it to your team\'s experiments dashboard, and paste its link into "Heap report link" above so everyone can open it with one click.', 'cn-ab-testing'); ?>
 				</li>
 			</ol>
 		</details>
@@ -532,24 +518,24 @@ class Settings
 
 	private function render_variant_row(string $i, string $j, string $key, float $weight, bool $locked): void
 	{
-		$prefix = PHAB_OPTION_KEY . '[experiments][' . $i . '][variants][' . $j . ']';
+		$prefix = CNAB_OPTION_KEY . '[experiments][' . $i . '][variants][' . $j . ']';
 		?>
-		<tr class="phab-variant">
+		<tr class="cnab-variant">
 			<td>
 				<?php if ($locked) : ?>
-					<input type="text" name="<?php echo esc_attr($prefix . '[key]'); ?>" value="control" readonly class="phab-variant-key phab-locked" aria-label="<?php esc_attr_e('Variant name', 'posthog-ab'); ?>">
+					<input type="text" name="<?php echo esc_attr($prefix . '[key]'); ?>" value="control" readonly class="cnab-variant-key cnab-locked" aria-label="<?php esc_attr_e('Variant name', 'cn-ab-testing'); ?>">
 				<?php else : ?>
-					<input type="text" name="<?php echo esc_attr($prefix . '[key]'); ?>" value="<?php echo esc_attr($key); ?>" class="phab-variant-key" placeholder="test" pattern="[a-z0-9_\-]+" title="<?php esc_attr_e('Lowercase letters, numbers, _ and -', 'posthog-ab'); ?>" aria-label="<?php esc_attr_e('Variant name', 'posthog-ab'); ?>">
+					<input type="text" name="<?php echo esc_attr($prefix . '[key]'); ?>" value="<?php echo esc_attr($key); ?>" class="cnab-variant-key" placeholder="test" pattern="[a-z0-9_\-]+" title="<?php esc_attr_e('Lowercase letters, numbers, _ and -', 'cn-ab-testing'); ?>" aria-label="<?php esc_attr_e('Variant name', 'cn-ab-testing'); ?>">
 				<?php endif; ?>
 			</td>
 			<td>
-				<span class="phab-percent">
-					<input type="number" min="0" max="100" step="any" name="<?php echo esc_attr($prefix . '[weight]'); ?>" value="<?php echo esc_attr(self::number($weight)); ?>" class="phab-variant-weight" aria-label="<?php esc_attr_e('Share of visitors (%)', 'posthog-ab'); ?>">%
+				<span class="cnab-percent">
+					<input type="number" min="0" max="100" step="any" name="<?php echo esc_attr($prefix . '[weight]'); ?>" value="<?php echo esc_attr(self::number($weight)); ?>" class="cnab-variant-weight" aria-label="<?php esc_attr_e('Share of visitors (%)', 'cn-ab-testing'); ?>">%
 				</span>
 			</td>
 			<td>
 				<?php if (! $locked) : ?>
-					<button type="button" class="button-link phab-remove-variant" aria-label="<?php esc_attr_e('Remove variant', 'posthog-ab'); ?>">&times;</button>
+					<button type="button" class="button-link cnab-remove-variant" aria-label="<?php esc_attr_e('Remove variant', 'cn-ab-testing'); ?>">&times;</button>
 				<?php endif; ?>
 			</td>
 		</tr>
@@ -602,19 +588,19 @@ class Settings
 		$widgets = (int) ($usage['widgets'] ?? 0);
 		$pages   = (int) ($usage['pages'] ?? 0);
 		if (! $widgets && ! $pages) {
-			return __('Not used by any widget or page yet', 'posthog-ab');
+			return __('Not used by any widget or page yet', 'cn-ab-testing');
 		}
 		$parts = [];
 		if ($widgets) {
 			/* translators: %d: number of widgets */
-			$parts[] = sprintf(_n('%d widget', '%d widgets', $widgets, 'posthog-ab'), $widgets);
+			$parts[] = sprintf(_n('%d widget', '%d widgets', $widgets, 'cn-ab-testing'), $widgets);
 		}
 		if ($pages) {
 			/* translators: %d: number of page tests */
-			$parts[] = sprintf(_n('%d page test', '%d page tests', $pages, 'posthog-ab'), $pages);
+			$parts[] = sprintf(_n('%d page test', '%d page tests', $pages, 'cn-ab-testing'), $pages);
 		}
 		/* translators: %s: e.g. "2 widgets, 1 page test" */
-		return sprintf(__('Used by %s', 'posthog-ab'), implode(', ', $parts));
+		return sprintf(__('Used by %s', 'cn-ab-testing'), implode(', ', $parts));
 	}
 
 	/**
@@ -627,11 +613,11 @@ class Settings
 			$all = Experiments::all();
 		}
 		if (! isset($all[$key])) {
-			return __('Not configured', 'posthog-ab');
+			return __('Not configured', 'cn-ab-testing');
 		}
 		return Experiments::STATUS_ACTIVE === $all[$key]['status']
-			? __('Active', 'posthog-ab')
-			: __('Paused', 'posthog-ab');
+			? __('Active', 'cn-ab-testing')
+			: __('Paused', 'cn-ab-testing');
 	}
 
 
@@ -657,7 +643,7 @@ class Settings
 			   AND pm.meta_value LIKE %s
 			   AND p.post_status != 'trash'
 			 ORDER BY p.post_title ASC",
-			\PHAB\Admin\PageMeta::META_KEY,
+			\CNAB\Admin\PageMeta::META_KEY,
 			'%' . $wpdb->esc_like('flag_key') . '%'
 		));
 
@@ -669,7 +655,7 @@ class Settings
 			}
 			$rows[] = [
 				'id'          => (int) $row->ID,
-				'title'       => $row->post_title ?: __('(no title)', 'posthog-ab'),
+				'title'       => $row->post_title ?: __('(no title)', 'cn-ab-testing'),
 				'post_type'   => $row->post_type,
 				'post_status' => $row->post_status,
 				'flag_key'    => $data['flag_key'],
@@ -686,12 +672,12 @@ class Settings
 
 	/**
 	 * Recursively walks an Elementor elements tree and collects every
-	 * phab-container widget's settings along with the post it lives in.
+	 * cnab-container widget's settings along with the post it lives in.
 	 */
 	private function collect_ab_widgets(array $elements, int $post_id, string $post_title, string $post_type, string $post_status, array &$out): void
 	{
 		foreach ($elements as $el) {
-			if (($el['widgetType'] ?? '') === 'phab-container') {
+			if (($el['widgetType'] ?? '') === 'cnab-container') {
 				$s = $el['settings'] ?? [];
 				if (! empty($s['flag_key'])) {
 					$out[] = [
@@ -713,7 +699,7 @@ class Settings
 	}
 
 	/**
-	 * Returns every phab-container widget instance found across all published content.
+	 * Returns every cnab-container widget instance found across all published content.
 	 */
 	private function get_ab_widget_instances(): array
 	{
@@ -727,7 +713,7 @@ class Settings
 			   AND pm.meta_value LIKE %s
 			   AND p.post_status = 'publish'
 			 ORDER BY p.post_title ASC",
-			'%' . $wpdb->esc_like('phab-container') . '%'
+			'%' . $wpdb->esc_like('cnab-container') . '%'
 		));
 
 		$rows = [];
@@ -739,7 +725,7 @@ class Settings
 			$this->collect_ab_widgets(
 				$data,
 				(int) $row->ID,
-				$row->post_title ?: __('(no title)', 'posthog-ab'),
+				$row->post_title ?: __('(no title)', 'cn-ab-testing'),
 				$row->post_type,
 				$row->post_status,
 				$rows
@@ -752,21 +738,21 @@ class Settings
 	{
 		$rows = $this->get_ab_widget_instances();
 ?>
-		<h2><?php esc_html_e('Active Widget A/B Tests', 'posthog-ab'); ?></h2>
-		<p><?php esc_html_e('Every A/B widget instance found across all Elementor-built pages and posts.', 'posthog-ab'); ?></p>
+		<h2><?php esc_html_e('Active Widget A/B Tests', 'cn-ab-testing'); ?></h2>
+		<p><?php esc_html_e('Every A/B widget instance found across all Elementor-built pages and posts.', 'cn-ab-testing'); ?></p>
 		<?php if (empty($rows)) : ?>
-			<p><em><?php esc_html_e('No A/B widgets found. Add the widget to any Elementor page to get started.', 'posthog-ab'); ?></em></p>
+			<p><em><?php esc_html_e('No A/B widgets found. Add the widget to any Elementor page to get started.', 'cn-ab-testing'); ?></em></p>
 		<?php else : ?>
 			<table class="widefat striped" style="max-width:900px;">
 				<thead>
 					<tr>
-						<th><?php esc_html_e('Page / Post', 'posthog-ab'); ?></th>
-						<th><?php esc_html_e('Type', 'posthog-ab'); ?></th>
-						<th><?php esc_html_e('Status', 'posthog-ab'); ?></th>
-						<th><?php esc_html_e('Experiment Key', 'posthog-ab'); ?></th>
-						<th><?php esc_html_e('Experiment Status', 'posthog-ab'); ?></th>
-						<th><?php esc_html_e('Variant Key', 'posthog-ab'); ?></th>
-						<th><?php esc_html_e('Actions', 'posthog-ab'); ?></th>
+						<th><?php esc_html_e('Page / Post', 'cn-ab-testing'); ?></th>
+						<th><?php esc_html_e('Type', 'cn-ab-testing'); ?></th>
+						<th><?php esc_html_e('Status', 'cn-ab-testing'); ?></th>
+						<th><?php esc_html_e('Experiment Key', 'cn-ab-testing'); ?></th>
+						<th><?php esc_html_e('Experiment Status', 'cn-ab-testing'); ?></th>
+						<th><?php esc_html_e('Variant Key', 'cn-ab-testing'); ?></th>
+						<th><?php esc_html_e('Actions', 'cn-ab-testing'); ?></th>
 					</tr>
 				</thead>
 				<tbody>
@@ -789,11 +775,11 @@ class Settings
 							<td><code><?php echo esc_html($row['variant_key']); ?></code></td>
 							<td>
 								<a href="<?php echo esc_url($edit_url); ?>" class="button button-small">
-									<?php esc_html_e('Edit', 'posthog-ab'); ?>
+									<?php esc_html_e('Edit', 'cn-ab-testing'); ?>
 								</a>
 								<?php if ('publish' === $row['post_status'] && $view_url) : ?>
 									<a href="<?php echo esc_url($view_url); ?>" class="button button-small" target="_blank" rel="noopener">
-										<?php esc_html_e('View', 'posthog-ab'); ?>
+										<?php esc_html_e('View', 'cn-ab-testing'); ?>
 									</a>
 								<?php endif; ?>
 							</td>
@@ -808,22 +794,22 @@ class Settings
 	{
 		$rows = $this->get_page_variants();
 		?>
-		<h2><?php esc_html_e('Active Page Variant Tests', 'posthog-ab'); ?></h2>
-		<p><?php esc_html_e('All pages and posts with a page-level A/B test configured.', 'posthog-ab'); ?></p>
+		<h2><?php esc_html_e('Active Page Variant Tests', 'cn-ab-testing'); ?></h2>
+		<p><?php esc_html_e('All pages and posts with a page-level A/B test configured.', 'cn-ab-testing'); ?></p>
 		<?php if (empty($rows)) : ?>
-			<p><em><?php esc_html_e('No page variant tests configured yet. Edit any page or post and fill in the "A/B Page Test" sidebar box to add one.', 'posthog-ab'); ?></em></p>
+			<p><em><?php esc_html_e('No page variant tests configured yet. Edit any page or post and fill in the "A/B Page Test" sidebar box to add one.', 'cn-ab-testing'); ?></em></p>
 		<?php else : ?>
 			<table class="widefat striped" style="max-width:900px;">
 				<thead>
 					<tr>
-						<th><?php esc_html_e('Page / Post', 'posthog-ab'); ?></th>
-						<th><?php esc_html_e('Type', 'posthog-ab'); ?></th>
-						<th><?php esc_html_e('Status', 'posthog-ab'); ?></th>
-						<th><?php esc_html_e('Experiment Key', 'posthog-ab'); ?></th>
-						<th><?php esc_html_e('Experiment Status', 'posthog-ab'); ?></th>
-						<th><?php esc_html_e('Variant Key', 'posthog-ab'); ?></th>
-						<th><?php esc_html_e('Variant URL', 'posthog-ab'); ?></th>
-						<th><?php esc_html_e('Actions', 'posthog-ab'); ?></th>
+						<th><?php esc_html_e('Page / Post', 'cn-ab-testing'); ?></th>
+						<th><?php esc_html_e('Type', 'cn-ab-testing'); ?></th>
+						<th><?php esc_html_e('Status', 'cn-ab-testing'); ?></th>
+						<th><?php esc_html_e('Experiment Key', 'cn-ab-testing'); ?></th>
+						<th><?php esc_html_e('Experiment Status', 'cn-ab-testing'); ?></th>
+						<th><?php esc_html_e('Variant Key', 'cn-ab-testing'); ?></th>
+						<th><?php esc_html_e('Variant URL', 'cn-ab-testing'); ?></th>
+						<th><?php esc_html_e('Actions', 'cn-ab-testing'); ?></th>
 					</tr>
 				</thead>
 				<tbody>
@@ -851,16 +837,16 @@ class Settings
 										<?php echo esc_html($row['variant_url']); ?>
 									</a>
 								<?php else : ?>
-									<em style="color:#999;"><?php esc_html_e('Not set', 'posthog-ab'); ?></em>
+									<em style="color:#999;"><?php esc_html_e('Not set', 'cn-ab-testing'); ?></em>
 								<?php endif; ?>
 							</td>
 							<td>
 								<a href="<?php echo esc_url($edit_url); ?>" class="button button-small">
-									<?php esc_html_e('Edit', 'posthog-ab'); ?>
+									<?php esc_html_e('Edit', 'cn-ab-testing'); ?>
 								</a>
 								<?php if ('publish' === $row['post_status'] && $view_url) : ?>
 									<a href="<?php echo esc_url($view_url); ?>" class="button button-small" target="_blank" rel="noopener">
-										<?php esc_html_e('View', 'posthog-ab'); ?>
+										<?php esc_html_e('View', 'cn-ab-testing'); ?>
 									</a>
 								<?php endif; ?>
 							</td>
@@ -882,10 +868,10 @@ class Settings
 		}
 		?>
 		<div class="wrap">
-			<h1><?php esc_html_e('A/B Testing Settings', 'posthog-ab'); ?></h1>
+			<h1><?php esc_html_e('A/B Testing Settings', 'cn-ab-testing'); ?></h1>
 			<form method="post" action="options.php">
 				<?php
-				settings_fields('phab_settings_group');
+				settings_fields('cnab_settings_group');
 				do_settings_sections(self::SLUG);
 				submit_button();
 				?>

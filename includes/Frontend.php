@@ -1,21 +1,21 @@
 <?php
 
-namespace PHAB;
+namespace CNAB;
 
 if (! defined('ABSPATH')) {
 	exit;
 }
 
 /**
- * Loads the frontend client (assets/js/phab-frontend.js) and passes it its
- * configuration as `window.phabConfig`.
+ * Loads the frontend client (assets/js/cnab-frontend.js) and passes it its
+ * configuration as `window.cnabConfig`.
  *
  * The script goes in <head> so a page-level test can redirect before the
  * page is painted.
  */
 class Frontend
 {
-	const COOKIE_NAME = 'phab_vid';
+	const COOKIE_NAME = 'cnab_vid';
 
 	const DEFAULT_TIMEOUT_MS = 2500;
 
@@ -37,41 +37,44 @@ class Frontend
 	public function enqueue()
 	{
 		wp_enqueue_script(
-			'phab-frontend',
-			PHAB_URL . 'assets/js/phab-frontend.js',
+			'cnab-frontend',
+			CNAB_URL . 'assets/js/cnab-frontend.js',
 			[],
-			PHAB_VERSION,
+			CNAB_VERSION,
 			false // <head>, so page tests can redirect before paint
 		);
 
 		wp_add_inline_script(
-			'phab-frontend',
-			'window.phabConfig = ' . wp_json_encode($this->config()) . ';',
+			'cnab-frontend',
+			'window.cnabConfig = ' . wp_json_encode($this->config()) . ';',
 			'before'
 		);
 	}
 
 	/**
-	 * Configuration for phab-frontend.js.
+	 * Configuration for cnab-frontend.js.
 	 */
 	public function config(): array
 	{
-		$settings = get_option(PHAB_OPTION_KEY, []);
+		$settings = get_option(CNAB_OPTION_KEY, []);
 
 		$config = [
 			'endpoint'     => RestApi::url(),
 			'cookieName'   => self::COOKIE_NAME,
-			'cookieDomain' => (string) ($settings['cookie_domain'] ?? ''),
 			'timeoutMs'    => self::DEFAULT_TIMEOUT_MS,
 			'heap'         => ! isset($settings['heap_enabled']) || (bool) $settings['heap_enabled'],
 			'pageTest'     => PageVariant::current(),
 		];
 
 		/**
-		 * Filter the configuration passed to phab-frontend.js.
+		 * Filter the configuration passed to cnab-frontend.js.
+		 *
+		 * Optional extra key: 'cookieDomain' (e.g. '.example.org') shares the
+		 * visitor ID cookie with subdomains. Not needed when every site is
+		 * served from one hostname.
 		 *
 		 * @param array $config
 		 */
-		return (array) apply_filters('phab_frontend_config', $config);
+		return (array) apply_filters('cnab_frontend_config', $config);
 	}
 }

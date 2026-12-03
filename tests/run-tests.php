@@ -12,8 +12,8 @@ define('ABSPATH', __DIR__ . '/');
 require __DIR__ . '/../includes/Bucketing.php';
 require __DIR__ . '/../includes/Experiments.php';
 
-use PHAB\Bucketing;
-use PHAB\Experiments;
+use CNAB\Bucketing;
+use CNAB\Experiments;
 
 $failures = 0;
 $passes   = 0;
@@ -31,7 +31,7 @@ function check(bool $condition, string $message): void
 
 function uuid_for(int $i): string
 {
-	$h = md5('phab-test-' . $i);
+	$h = md5('cnab-test-' . $i);
 	return substr($h, 0, 8) . '-' . substr($h, 8, 4) . '-4' . substr($h, 13, 3) . '-a' . substr($h, 17, 3) . '-' . substr($h, 20, 12);
 }
 

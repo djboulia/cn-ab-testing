@@ -1,4 +1,4 @@
-console.log(`Elementor loaded editor phab-container `);
+console.log(`Elementor loaded editor cnab-container `);
 
 // this is the magic that makes the nested element work in the editor.
 // It listens for the event fired by elementor when the nested element
@@ -28,18 +28,18 @@ elementorCommon.elements.$window.on(
       }
     }
 
-    class PhabNestedAccordion
+    class CnabNestedAccordion
       extends elementor.modules.elements.types.NestedElementBase
     {
       getType() {
-        return "phab-container";
+        return "cnab-container";
       }
       getView() {
         return View;
       }
     }
 
-    elementor.elementsManager.registerElementType(new PhabNestedAccordion());
+    elementor.elementsManager.registerElementType(new CnabNestedAccordion());
   },
 );
 
@@ -50,19 +50,19 @@ jQuery(window).on("elementor:init", function () {
   // the structure of the A/B test items.
   // We also remove the "Add Item" button to enforce a fixed number of items
   elementor.hooks.addAction(
-    "panel/open_editor/widget/phab-container",
+    "panel/open_editor/widget/cnab-container",
     function (panel, model, view) {
       console.log(
-        "phab: Custom action triggered for opening the widget editor panel!",
+        "cnab: Custom action triggered for opening the widget editor panel!",
       );
 
-      if ("phab-container" === model.get("widgetType")) {
+      if ("cnab-container" === model.get("widgetType")) {
         // Wait for the control to render
         setTimeout(function () {
           // Find the repeater control element and disable drag/drop
-          var $repeater = panel.$el.find(".phab-container-repeater");
+          var $repeater = panel.$el.find(".cnab-container-repeater");
 
-          console.log("phab: Found the repeater control:", $repeater);
+          console.log("cnab: Found the repeater control:", $repeater);
 
           // Disable the sortable functionality
           $repeater
@@ -88,7 +88,7 @@ jQuery(window).on("elementor:init", function () {
 
       // Find the "Add Item" button wrapper container and drop it
       panel.$el
-        .find(".phab-container-repeater .elementor-repeater-add")
+        .find(".cnab-container-repeater .elementor-repeater-add")
         .remove();
     },
   );

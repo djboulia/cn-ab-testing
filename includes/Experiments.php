@@ -1,6 +1,6 @@
 <?php
 
-namespace PHAB;
+namespace CNAB;
 
 if (! defined('ABSPATH')) {
 	exit;
@@ -11,9 +11,9 @@ if (! defined('ABSPATH')) {
  *
  * Experiments are defined on Settings → A/B Testing and stored in the plugin
  * option. Other code (e.g. the CN feature-flag plugin) can add, replace or
- * remove experiments with the `phab_experiments` filter:
+ * remove experiments with the `cnab_experiments` filter:
  *
- *     add_filter('phab_experiments', function (array $experiments) {
+ *     add_filter('cnab_experiments', function (array $experiments) {
  *         $experiments['donate_cta'] = [
  *             'key'      => 'donate_cta',
  *             'status'   => 'active',          // 'active' | 'paused'
@@ -45,7 +45,7 @@ class Experiments
 	 */
 	public static function all(): array
 	{
-		$settings = get_option(PHAB_OPTION_KEY, []);
+		$settings = get_option(CNAB_OPTION_KEY, []);
 		$stored   = is_array($settings['experiments'] ?? null) ? $settings['experiments'] : [];
 
 		$keyed = [];
@@ -60,7 +60,7 @@ class Experiments
 		 *
 		 * @param array $experiments Raw experiment arrays keyed by experiment key.
 		 */
-		$keyed = apply_filters('phab_experiments', $keyed);
+		$keyed = apply_filters('cnab_experiments', $keyed);
 
 		$out = [];
 		foreach ((array) $keyed as $raw) {

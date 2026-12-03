@@ -1,6 +1,6 @@
 <?php
 
-namespace PHAB;
+namespace CNAB;
 
 if (! defined('ABSPATH')) {
 	exit;
@@ -9,7 +9,7 @@ if (! defined('ABSPATH')) {
 /**
  * REST endpoint that returns a visitor's experiment assignments.
  *
- *     GET /wp-json/phab/v1/assignments?vid=<uuid>
+ *     GET /wp-json/cnab/v1/assignments?vid=<uuid>
  *
  *     200 {
  *       "vid": "3f2a9c1e-...",
@@ -31,7 +31,7 @@ if (! defined('ABSPATH')) {
  */
 class RestApi
 {
-	const REST_NAMESPACE = 'phab/v1';
+	const REST_NAMESPACE = 'cnab/v1';
 	const ROUTE     = '/assignments';
 
 	const UUID_PATTERN = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/';
@@ -104,12 +104,12 @@ class RestApi
 		 * @param array  $assignments Experiment key => variant key or null.
 		 * @param string $visitor_id  The visitor's UUID.
 		 */
-		return (array) apply_filters('phab_assignments', $out, $visitor_id);
+		return (array) apply_filters('cnab_assignments', $out, $visitor_id);
 	}
 
 	public static function ttl(): int
 	{
-		$settings = get_option(PHAB_OPTION_KEY, []);
+		$settings = get_option(CNAB_OPTION_KEY, []);
 		$ttl      = isset($settings['cache_ttl']) ? (int) $settings['cache_ttl'] : self::DEFAULT_TTL;
 		return max(0, $ttl);
 	}

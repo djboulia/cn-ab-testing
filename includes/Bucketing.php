@@ -1,6 +1,6 @@
 <?php
 
-namespace PHAB;
+namespace CNAB;
 
 if (! defined('ABSPATH')) {
 	exit;

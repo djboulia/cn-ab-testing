@@ -12,11 +12,11 @@
 (function () {
   "use strict";
 
-  var container = document.querySelector(".phab-experiments");
+  var container = document.querySelector(".cnab-experiments");
   if (!container) return;
 
-  var expTemplate = document.getElementById("phab-experiment-template");
-  var variantTemplate = document.getElementById("phab-variant-template");
+  var expTemplate = document.getElementById("cnab-experiment-template");
+  var variantTemplate = document.getElementById("cnab-variant-template");
 
   function round2(n) {
     return Math.round(n * 100) / 100;
@@ -39,7 +39,7 @@
 
   function weightInputs(exp) {
     return Array.prototype.slice.call(
-      exp.querySelectorAll(".phab-variants tbody .phab-variant-weight")
+      exp.querySelectorAll(".cnab-variants tbody .cnab-variant-weight")
     );
   }
 
@@ -49,12 +49,12 @@
       return sum + (isNaN(v) ? 0 : v);
     }, 0);
     total = round2(total);
-    var cell = exp.querySelector(".phab-total");
+    var cell = exp.querySelector(".cnab-total");
     if (!cell) return;
     var ok = Math.abs(total - 100) < 0.05;
     cell.textContent = "Total: " + total + "%" + (ok ? "" : " (should be 100%)");
-    cell.classList.toggle("phab-total-ok", ok);
-    cell.classList.toggle("phab-total-bad", !ok);
+    cell.classList.toggle("cnab-total-ok", ok);
+    cell.classList.toggle("cnab-total-bad", !ok);
   }
 
   function splitEvenly(exp) {
@@ -73,9 +73,9 @@
     var j = parseInt(exp.getAttribute("data-next-variant") || "0", 10);
     exp.setAttribute("data-next-variant", String(j + 1));
     var row = fromTemplate(variantTemplate, { __I__: i, __J__: String(j) });
-    exp.querySelector(".phab-variants tbody").appendChild(row);
+    exp.querySelector(".cnab-variants tbody").appendChild(row);
     splitEvenly(exp);
-    var name = row.querySelector(".phab-variant-key");
+    var name = row.querySelector(".cnab-variant-key");
     if (name) name.focus();
   }
 
@@ -90,21 +90,21 @@
   }
 
   function setRemoved(exp, removed) {
-    exp.classList.toggle("phab-exp-removed", removed);
+    exp.classList.toggle("cnab-exp-removed", removed);
     Array.prototype.forEach.call(
-      exp.querySelectorAll("input, select, .phab-add-variant, .phab-split-evenly, .phab-remove-variant"),
+      exp.querySelectorAll("input, select, .cnab-add-variant, .cnab-split-evenly, .cnab-remove-variant"),
       function (el) {
         el.disabled = removed;
       }
     );
-    var btn = exp.querySelector(".phab-remove-experiment");
+    var btn = exp.querySelector(".cnab-remove-experiment");
     btn.textContent = removed ? "Undo remove" : "Remove";
-    var note = exp.querySelector(".phab-removed-note");
+    var note = exp.querySelector(".cnab-removed-note");
     if (removed && !note) {
       note = document.createElement("p");
-      note.className = "phab-removed-note";
+      note.className = "cnab-removed-note";
       note.textContent = "This experiment will be removed when you save. Widgets and pages using its key will show their control.";
-      exp.querySelector(".phab-exp-header").after(note);
+      exp.querySelector(".cnab-exp-header").after(note);
     } else if (!removed && note) {
       note.remove();
     }
@@ -125,31 +125,31 @@
     var t = e.target;
     if (!(t instanceof Element)) return;
 
-    if (t.closest(".phab-add-experiment")) {
+    if (t.closest(".cnab-add-experiment")) {
       e.preventDefault();
       addExperiment();
       return;
     }
 
-    var exp = t.closest(".phab-exp");
+    var exp = t.closest(".cnab-exp");
     if (!exp) return;
 
-    if (t.closest(".phab-add-variant")) {
+    if (t.closest(".cnab-add-variant")) {
       e.preventDefault();
       addVariant(exp);
-    } else if (t.closest(".phab-split-evenly")) {
+    } else if (t.closest(".cnab-split-evenly")) {
       e.preventDefault();
       splitEvenly(exp);
-    } else if (t.closest(".phab-remove-variant")) {
+    } else if (t.closest(".cnab-remove-variant")) {
       e.preventDefault();
       t.closest("tr").remove();
       updateTotal(exp);
-    } else if (t.closest(".phab-remove-experiment")) {
+    } else if (t.closest(".cnab-remove-experiment")) {
       e.preventDefault();
-      if (exp.classList.contains("phab-exp-new") && !exp.classList.contains("phab-exp-removed")) {
+      if (exp.classList.contains("cnab-exp-new") && !exp.classList.contains("cnab-exp-removed")) {
         exp.remove(); // never saved: just drop it
       } else {
-        setRemoved(exp, !exp.classList.contains("phab-exp-removed"));
+        setRemoved(exp, !exp.classList.contains("cnab-exp-removed"));
       }
     }
   });
@@ -157,17 +157,17 @@
   document.addEventListener("input", function (e) {
     var t = e.target;
     if (!(t instanceof Element)) return;
-    var exp = t.closest(".phab-exp");
+    var exp = t.closest(".cnab-exp");
     if (!exp) return;
-    if (t.classList.contains("phab-variant-weight")) {
+    if (t.classList.contains("cnab-variant-weight")) {
       balancePair(exp, t);
       updateTotal(exp);
-    } else if (t.classList.contains("phab-variant-key") || /\[key\]$/.test(t.getAttribute("name") || "")) {
+    } else if (t.classList.contains("cnab-variant-key") || /\[key\]$/.test(t.getAttribute("name") || "")) {
       // Keys are lowercase letters, numbers, _ and -; fix as the user types.
       var cleaned = t.value.toLowerCase().replace(/\s+/g, "_").replace(/[^a-z0-9_\-]/g, "");
       if (cleaned !== t.value) t.value = cleaned;
     }
   });
 
-  Array.prototype.forEach.call(container.querySelectorAll(".phab-exp"), updateTotal);
+  Array.prototype.forEach.call(container.querySelectorAll(".cnab-exp"), updateTotal);
 })();

@@ -1,18 +1,18 @@
 /**
- * phab-frontend.js
+ * cnab-frontend.js
  *
  * Applies A/B test assignments on the page. Bucketing happens on the server
- * (GET /wp-json/phab/v1/assignments); this script only:
+ * (GET /wp-json/cnab/v1/assignments); this script only:
  *
  *  1. Keeps a stable visitor ID in a cookie.
  *  2. Stores the visitor's assignments in localStorage so returning visitors
  *     are decided instantly, and rechecks with the server once the stored
  *     answer is older than its TTL (so a stopped test stops on a later view).
- *  3. Reveals the matching variant of each A/B widget ([data-phab-flag]).
- *  4. Runs a page-level test (redirect) when phabConfig.pageTest is set.
- *  5. Records exposures: a "phab:exposure" DOM event, and — unless disabled —
+ *  3. Reveals the matching variant of each A/B widget ([data-cnab-flag]).
+ *  4. Runs a page-level test (redirect) when cnabConfig.pageTest is set.
+ *  5. Records exposures: a "cnab:exposure" DOM event, and — unless disabled —
  *     Heap user/event properties `exp_<key>` plus an "Experiment Viewed" event.
- *     Widgets with data-phab-exposure="visible" record it only once the
+ *     Widgets with data-cnab-exposure="visible" record it only once the
  *     variant is at least half in view.
  *  6. Removes the `exp_<key>` Heap event property once an experiment is no
  *     longer assigned (Heap keeps event properties in a cookie indefinitely).
@@ -23,21 +23,21 @@
  *  - Content never switches in the middle of a page view; a changed answer
  *    is used from the next page view.
  *
- * Public API (for custom code): window.phab.getVariant(key) → Promise<string|null>,
- * window.phab.visitorId, window.phab.refresh().
+ * Public API (for custom code): window.cnab.getVariant(key) → Promise<string|null>,
+ * window.cnab.visitorId, window.cnab.refresh().
  */
 (function (window, document) {
   "use strict";
 
-  var cfg = window.phabConfig || {};
-  var ENDPOINT = cfg.endpoint || "/wp-json/phab/v1/assignments";
-  var COOKIE = cfg.cookieName || "phab_vid";
+  var cfg = window.cnabConfig || {};
+  var ENDPOINT = cfg.endpoint || "/wp-json/cnab/v1/assignments";
+  var COOKIE = cfg.cookieName || "cnab_vid";
   var TIMEOUT_MS = cfg.timeoutMs || 2500;
-  var STORE_KEY = "phab_assignments";
+  var STORE_KEY = "cnab_assignments";
   var UUID_RE =
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-  var PARAM_EXP = "phab_exp";
-  var PARAM_VARIANT = "phab_v";
+  var PARAM_EXP = "cnab_exp";
+  var PARAM_VARIANT = "cnab_v";
 
   function has(obj, key) {
     return Object.prototype.hasOwnProperty.call(obj, key);
@@ -153,7 +153,7 @@
       });
     inflight.catch(function (e) {
       inflight = null;
-      if (window.console) console.warn("phab: could not load assignments:", e);
+      if (window.console) console.warn("cnab: could not load assignments:", e);
     });
     return inflight;
   }
@@ -204,7 +204,7 @@
   // ---------------------------------------------------------------------------
 
   var tracked = {};
-  var HEAP_PROPS_KEY = "phab_heap_props";
+  var HEAP_PROPS_KEY = "cnab_heap_props";
 
   /**
    * Run fn(heap) now if Heap is loaded, otherwise once more after the page
@@ -216,7 +216,7 @@
       try {
         fn(heap);
       } catch (e) {
-        if (window.console) console.warn("phab: Heap call failed:", e);
+        if (window.console) console.warn("cnab: Heap call failed:", e);
       }
       return;
     }
@@ -299,7 +299,7 @@
     tracked[key] = true;
     var detail = { experiment: key, variant: variant };
     try {
-      document.dispatchEvent(new CustomEvent("phab:exposure", { detail: detail }));
+      document.dispatchEvent(new CustomEvent("cnab:exposure", { detail: detail }));
     } catch (e) {
       /* old browsers without CustomEvent constructor */
     }
@@ -310,7 +310,7 @@
   // Page-level tests
   // ---------------------------------------------------------------------------
 
-  var HIDE_ID = "phab-hide-page";
+  var HIDE_ID = "cnab-hide-page";
 
   function hidePage() {
     if (document.getElementById(HIDE_ID)) return;
@@ -357,7 +357,7 @@
       trackExposure(test.experiment, variant);
     } else if (variant && window.console) {
       console.warn(
-        'phab: page test "' + test.experiment + '" assigned "' + variant +
+        'cnab: page test "' + test.experiment + '" assigned "' + variant +
           '", which this page does not handle; showing control.'
       );
     }
@@ -417,7 +417,7 @@
   // ---------------------------------------------------------------------------
 
   function variantOf(el) {
-    return el.getAttribute("data-phab-variant") || "control";
+    return el.getAttribute("data-cnab-variant") || "control";
   }
 
   function hideEl(el) {
@@ -442,7 +442,7 @@
       }
       if (!matched && window.console) {
         console.warn(
-          'phab: experiment "' + key + '" assigned "' + assigned +
+          'cnab: experiment "' + key + '" assigned "' + assigned +
             '" but no widget variant has that name; showing control.'
         );
       }
@@ -460,7 +460,7 @@
     if (!matched) return;
 
     var waitForView = shown.length > 0 && shown.every(function (el) {
-      return el.getAttribute("data-phab-exposure") === "visible";
+      return el.getAttribute("data-cnab-exposure") === "visible";
     });
     if (waitForView) {
       whenVisible(shown, function () {
@@ -507,10 +507,10 @@
 
   function runWidgetTests() {
     var groups = {};
-    var nodes = document.querySelectorAll("[data-phab-flag]");
+    var nodes = document.querySelectorAll("[data-cnab-flag]");
     Array.prototype.forEach.call(nodes, function (el) {
       hideEl(el);
-      var key = el.getAttribute("data-phab-flag") || "";
+      var key = el.getAttribute("data-cnab-flag") || "";
       (groups[key] = groups[key] || []).push(el);
     });
 
@@ -530,7 +530,7 @@
   // Boot
   // ---------------------------------------------------------------------------
 
-  window.phab = {
+  window.cnab = {
     visitorId: VID,
     getVariant: function (key) {
       return resolve(key).then(function (r) {

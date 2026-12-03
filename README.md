@@ -1,4 +1,4 @@
-# A/B Testing for Elementor
+# CN A/B Testing for Elementor
 
 Run A/B tests on Elementor widgets, sections and full pages. Visitors are bucketed on the server by this plugin, browsers remember each visitor's assignment, and exposures are sent to Heap (or any analytics tool) for measuring results. No third-party experiment service is needed.
 
@@ -16,8 +16,8 @@ Run A/B tests on Elementor widgets, sections and full pages. Visitors are bucket
 
 ## Installation
 
-1. Copy the plugin folder into `wp-content/plugins/`.
-2. Activate **A/B Testing for Elementor** in _Plugins → Installed Plugins_.
+1. Copy the plugin folder into `wp-content/plugins/cn-ab-testing/`.
+2. Activate **CN A/B Testing for Elementor** in _Plugins → Installed Plugins_.
 3. Go to **Settings → A/B Testing** and add an experiment.
 
 ---
@@ -27,17 +27,17 @@ Run A/B tests on Elementor widgets, sections and full pages. Visitors are bucket
 ```
 Browser / app                          WordPress
 ─────────────                          ─────────
-phab_vid cookie (visitor UUID)  ──►  GET /wp-json/phab/v1/assignments?vid=<uuid>
+cnab_vid cookie (visitor UUID)  ──►  GET /wp-json/cnab/v1/assignments?vid=<uuid>
                                       bucket visitor into every active experiment
 stored in localStorage          ◄──  { "experiments": { "donate_cta": "test" }, "ttl": 300 }
 show variant, record exposure
 ```
 
-1. **Visitor ID.** `phab-frontend.js` gives each visitor a random UUID in the `phab_vid` cookie (one year, renewed on each visit).
+1. **Visitor ID.** `cnab-frontend.js` gives each visitor a random UUID in the `cnab_vid` cookie (one year, renewed on each visit).
 2. **Bucketing on the server.** The REST endpoint assigns the visitor to a variant of every active experiment. The assignment is deterministic, so the same visitor always gets the same variant. Nothing is stored on the server.
 3. **Stored in the browser.** The answer is kept in `localStorage`, so returning visitors are decided instantly. Once it's older than the TTL (default 5 minutes), the script rechecks in the background, so pausing a test takes effect on a later page view. Content never switches in the middle of a page view.
 4. **First visit.** The script waits for the endpoint, up to 2.5 seconds. On timeout or error the visitor sees control, and nothing is recorded or stored.
-5. **Exposure.** When a visitor actually sees a variant, the script dispatches a `phab:exposure` DOM event and, unless disabled, calls Heap:
+5. **Exposure.** When a visitor actually sees a variant, the script dispatches a `cnab:exposure` DOM event and, unless disabled, calls Heap:
    - `heap.addUserProperties({ exp_<key>: <variant> })`
    - `heap.addEventProperties({ exp_<key>: <variant> })`
    - `heap.track('Experiment Viewed', { experiment: <key>, variant: <variant> })`
@@ -85,12 +85,11 @@ General settings:
 
 - **Send exposures to Heap:** on by default.
 - **Recheck interval:** the TTL in seconds (default 300). `0` checks on every page view.
-- **Visitor cookie domain:** set a parent domain such as `.example.org` to share visitor IDs, and so assignments, with apps on subdomains.
 
 ### From code (e.g. a feature-flag plugin)
 
 ```php
-add_filter('phab_experiments', function (array $experiments) {
+add_filter('cnab_experiments', function (array $experiments) {
     $experiments['donate_cta'] = [
         'key'      => 'donate_cta',
         'status'   => 'active',
@@ -132,7 +131,7 @@ Visitors assigned the variant key are sent to the B page with `location.replace(
 
 - Returning visitors are redirected before the page paints.
 - On a first visit, page A is hidden until the assignment arrives, up to 2.5 seconds.
-- The exposure is recorded on page B, using marker parameters (`phab_exp`, `phab_v`) that are removed from the address bar straight away.
+- The exposure is recorded on page B, using marker parameters (`cnab_exp`, `cnab_v`) that are removed from the address bar straight away.
 - Visitors who open a shared B link without being assigned to B are not counted.
 
 ---
@@ -140,7 +139,7 @@ Visitors assigned the variant key are sent to the B page with `location.replace(
 ## REST API (for external and mobile apps)
 
 ```
-GET /wp-json/phab/v1/assignments?vid=<uuid>
+GET /wp-json/cnab/v1/assignments?vid=<uuid>
 
 200 {
   "vid": "3f2a9c1e-7b4d-4c2a-9e1f-0a1b2c3d4e5f",
@@ -151,27 +150,27 @@ GET /wp-json/phab/v1/assignments?vid=<uuid>
 
 - Lists every active experiment. `null` means the visitor is outside the traffic allocation: show control and record nothing.
 - Paused or unknown experiments are not listed.
-- `vid` is any UUID the client keeps per visitor. Web clients use the `phab_vid` cookie; mobile apps should generate one on install and keep it. If it's missing or invalid, the endpoint generates one and returns it.
+- `vid` is any UUID the client keeps per visitor. Web clients use the `cnab_vid` cookie; mobile apps should generate one on install and keep it. If it's missing or invalid, the endpoint generates one and returns it.
 - Cache the response for `ttl` seconds. Show the stored answer immediately, and recheck in the background once it has expired.
-- Cross-origin requests are allowed by WordPress's default REST CORS handling. Make sure your CDN never caches `/wp-json/phab/*`.
+- Cross-origin requests are allowed by WordPress's default REST CORS handling. Make sure your CDN never caches `/wp-json/cnab/*`.
 
-Recommended client behavior matches `assets/js/phab-frontend.js`: send the same Heap property and event names (`exp_<key>`, `Experiment Viewed`) so one Heap report covers every platform.
+Recommended client behavior matches `assets/js/cnab-frontend.js`: send the same Heap property and event names (`exp_<key>`, `Experiment Viewed`) so one Heap report covers every platform.
 
 ### JavaScript API on the site
 
 ```js
-phab.getVariant('donate_cta').then(function (variant) { /* 'control' | 'test' | null */ });
-phab.trackExposure('donate_cta', 'test');   // only if you render the variant yourself
-document.addEventListener('phab:exposure', function (e) { /* e.detail.experiment, e.detail.variant */ });
+cnab.getVariant('donate_cta').then(function (variant) { /* 'control' | 'test' | null */ });
+cnab.trackExposure('donate_cta', 'test');   // only if you render the variant yourself
+document.addEventListener('cnab:exposure', function (e) { /* e.detail.experiment, e.detail.variant */ });
 ```
 
 ### Hooks
 
 | Hook | Purpose |
 | --- | --- |
-| `phab_experiments` (filter) | Add, replace or remove experiment definitions. |
-| `phab_assignments` (filter) | Adjust a visitor's assignments before they are returned, e.g. force a variant for QA or exclude internal traffic (set to `null`). Receives `$assignments, $visitor_id`. |
-| `phab_frontend_config` (filter) | Adjust `window.phabConfig` (endpoint, `timeoutMs`, `heap`, `cookieDomain`). |
+| `cnab_experiments` (filter) | Add, replace or remove experiment definitions. |
+| `cnab_assignments` (filter) | Adjust a visitor's assignments before they are returned, e.g. force a variant for QA or exclude internal traffic (set to `null`). Receives `$assignments, $visitor_id`. |
+| `cnab_frontend_config` (filter) | Adjust `window.cnabConfig` (endpoint, `timeoutMs`, `heap`; optionally `cookieDomain`, e.g. `.example.org`, to share the visitor ID with subdomains, which isn't needed when everything is served from one hostname). |
 
 ---
 
@@ -193,7 +192,7 @@ Prefer the real outcome over a click where you can, for example a donation confi
 1. Build a **funnel** that starts with `Experiment Viewed` where `experiment = donate_cta` and ends with your goal event. Count **unique users**.
 2. **Group by** `variant`, and set the date range to start when the test went live.
 3. Check the split is close to the configured weights. A large difference usually means a caching or setup problem.
-4. Exclude internal traffic, using Heap's IP filters or the `phab_assignments` filter (set staff to `null`).
+4. Exclude internal traffic, using Heap's IP filters or the `cnab_assignments` filter (set staff to `null`).
 5. Run for full weeks, and use a significance calculator on the counts before declaring a winner.
 
 ---
@@ -211,25 +210,25 @@ Runs without WordPress. It checks the bucketing against fixed vectors in `tests/
 ## File structure
 
 ```
-posthog-ab-elementor/
-├── posthog-ab-elementor.php        # Bootstrap & autoloader
+cn-ab-testing/
+├── cn-ab-testing.php               # Bootstrap & autoloader
 ├── includes/
 │   ├── Bucketing.php               # Deterministic bucketing (no WordPress dependencies)
-│   ├── Experiments.php             # Experiment config, validation, phab_experiments filter
-│   ├── RestApi.php                 # GET /wp-json/phab/v1/assignments
-│   ├── Frontend.php                # Enqueues phab-frontend.js + window.phabConfig
+│   ├── Experiments.php             # Experiment config, validation, cnab_experiments filter
+│   ├── RestApi.php                 # GET /wp-json/cnab/v1/assignments
+│   ├── Frontend.php                # Enqueues cnab-frontend.js + window.cnabConfig
 │   ├── PageVariant.php             # Page test config for the current request
 │   └── Admin/
 │       ├── Settings.php            # Settings → A/B Testing (experiment editor)
 │       └── PageMeta.php            # Per-page "A/B Page Test" meta box
 ├── widgets/
-│   └── phab-container.php          # Elementor A/B Test widget
+│   └── cnab-container.php          # Elementor A/B Test widget
 ├── assets/css/admin-settings.css   # Experiment editor styles
 ├── assets/js/
 │   ├── admin-settings.js           # Experiment editor (add/remove, shares, totals)
-│   ├── phab-frontend.js            # Client: visitor ID, stored assignments, reveal/redirect, exposures
+│   ├── cnab-frontend.js            # Client: visitor ID, stored assignments, reveal/redirect, exposures
 │   ├── editor/index.js             # Elementor editor integration
-│   └── frontend/handlers/phab-container.js
+│   └── frontend/handlers/cnab-container.js
 └── tests/
     ├── run-tests.php
     ├── generate-vectors.py
@@ -240,6 +239,15 @@ posthog-ab-elementor/
 
 ## Upgrading from 1.x (PostHog)
 
-- PostHog is no longer loaded. Remove its snippet from anywhere else if you added it manually.
-- Re-create each experiment under **Settings → A/B Testing**, using the same keys as your existing widgets and page tests.
-- Existing widgets and page tests keep their settings. The "Feature Flag Key" field is now called "Experiment Key".
+Version 2.0 renames everything from the old `phab` (PostHog A/B) prefix to `cnab`, and has no automatic migration. Anything set up with 1.x has to be set up again:
+
+| 1.x | 2.0 |
+| --- | --- |
+| Elementor widget `phab-container` ("PostHog A/B Test") | `cnab-container` ("A/B Test"). Old widgets no longer render; replace them with the new widget. |
+| Page test meta `_phab_page_test` | `_cnab_page_test`. Re-enter page tests in the **A/B Page Test** box. |
+| Option `phab_settings` (PostHog key and host) | `cnab_settings`. Create experiments under **Settings → A/B Testing**. |
+| Plugin folder `posthog-ab-elementor/`, main file `posthog-ab-elementor.php` | `cn-ab-testing/cn-ab-testing.php`. WordPress sees this as a new plugin: deactivate and delete the old one, then activate this one. |
+| PHP namespace `PHAB\`, hooks `phab_*` | `CNAB\`, hooks `cnab_*` |
+| Text domain `posthog-ab` | `cn-ab-testing` |
+
+PostHog is no longer loaded. Remove its snippet if you added it anywhere else.

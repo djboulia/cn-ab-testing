@@ -1,6 +1,6 @@
 <?php
 
-namespace PHAB;
+namespace CNAB;
 
 if (! defined('ABSPATH')) {
 	exit;
@@ -10,10 +10,10 @@ if (! defined('ABSPATH')) {
  * Page-level A/B tests (redirect to a different page).
  *
  * The redirect happens in the browser, not in PHP, so pages stay cacheable:
- * the cached HTML is the same for every visitor and phab-frontend.js decides
+ * the cached HTML is the same for every visitor and cnab-frontend.js decides
  * whether to redirect. This class only works out which page test (if any)
  * applies to the current request; Frontend passes it to the script as
- * `phabConfig.pageTest`.
+ * `cnabConfig.pageTest`.
  *
  * Returning visitors are decided instantly from their stored assignments.
  * On a first visit the page is hidden until the assignment arrives (or the
