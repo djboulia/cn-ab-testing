@@ -123,9 +123,9 @@ Both variants are in the HTML but hidden. The script reveals the one the visitor
 ## Page-level A/B tests (redirect)
 
 1. Create the variant page (B) as a normal page.
-2. Edit the control page (A) and fill in the **A/B Page Test** box:
-   - **Experiment Key:** e.g. `checkout_page`
-   - **Variant Key:** the variant that redirects, e.g. `test`
+2. Edit the control page (A) in the regular WordPress editor (not Elementor) and fill in the **A/B Page Test** box in the sidebar:
+   - **Experiment:** choose from the experiments set up under Settings → A/B Testing.
+   - **Redirect visitors in variant:** lists that experiment's variants other than control, e.g. `test`.
    - **Variant Page URL:** the B page
 3. Update the page.
 
