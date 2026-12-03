@@ -12,6 +12,10 @@
  *  4. Runs a page-level test (redirect) when phabConfig.pageTest is set.
  *  5. Records exposures: a "phab:exposure" DOM event, and — unless disabled —
  *     Heap user/event properties `exp_<key>` plus an "Experiment Viewed" event.
+ *     Widgets with data-phab-exposure="visible" record it only once the
+ *     variant is at least half in view.
+ *  6. Removes the `exp_<key>` Heap event property once an experiment is no
+ *     longer assigned (Heap keeps event properties in a cookie indefinitely).
  *
  * Rules:
  *  - No assignment (test paused, visitor outside traffic, server slow or
@@ -144,6 +148,7 @@
         };
         saveStore(store);
         inflight = null;
+        cleanupHeapProps();
         return store;
       });
     inflight.catch(function (e) {
@@ -199,32 +204,94 @@
   // ---------------------------------------------------------------------------
 
   var tracked = {};
+  var HEAP_PROPS_KEY = "phab_heap_props";
 
-  function sendToHeap(detail, retried) {
+  /**
+   * Run fn(heap) now if Heap is loaded, otherwise once more after the page
+   * has loaded (Heap's snippet may come after this script).
+   */
+  function withHeap(fn, retried) {
     var heap = window.heap;
     if (heap && typeof heap.track === "function") {
-      var props = {};
-      props["exp_" + detail.experiment] = detail.variant;
       try {
-        if (typeof heap.addUserProperties === "function") heap.addUserProperties(props);
-        if (typeof heap.addEventProperties === "function") heap.addEventProperties(props);
-        heap.track("Experiment Viewed", {
-          experiment: detail.experiment,
-          variant: detail.variant,
-        });
+        fn(heap);
       } catch (e) {
         if (window.console) console.warn("phab: Heap call failed:", e);
       }
       return;
     }
-    // Heap may load after this script; try once more when the page has loaded.
-    if (!retried) {
-      if (document.readyState === "complete") {
-        setTimeout(function () { sendToHeap(detail, true); }, 0);
-      } else {
-        window.addEventListener("load", function () { sendToHeap(detail, true); });
-      }
+    if (retried) return;
+    if (document.readyState === "complete") {
+      setTimeout(function () { withHeap(fn, true); }, 0);
+    } else {
+      window.addEventListener("load", function () { withHeap(fn, true); });
     }
+  }
+
+  // Experiment keys whose exp_<key> Heap event property we have set. Heap
+  // keeps event properties in a cookie across sessions until they are
+  // removed, and silently drops them all past ~4KB, so we remove each one
+  // once its experiment is no longer assigned to this visitor.
+  function loadHeapProps() {
+    try {
+      var list = JSON.parse(window.localStorage.getItem(HEAP_PROPS_KEY) || "[]");
+      return Array.isArray(list) ? list : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function saveHeapProps(list) {
+    try {
+      window.localStorage.setItem(HEAP_PROPS_KEY, JSON.stringify(list));
+    } catch (e) {
+      /* ignore */
+    }
+  }
+
+  function rememberHeapProp(key) {
+    var list = loadHeapProps();
+    if (list.indexOf(key) < 0) {
+      list.push(key);
+      saveHeapProps(list);
+    }
+  }
+
+  /** Remove exp_<key> event properties for experiments that have ended. */
+  function cleanupHeapProps() {
+    if (!store) return;
+    var list = loadHeapProps();
+    var ended = list.filter(function (key) {
+      return !has(store.experiments, key) || !store.experiments[key];
+    });
+    if (!ended.length) return;
+    withHeap(function (heap) {
+      if (typeof heap.removeEventProperty !== "function") return;
+      ended.forEach(function (key) {
+        heap.removeEventProperty("exp_" + key);
+      });
+      saveHeapProps(
+        loadHeapProps().filter(function (key) {
+          return ended.indexOf(key) < 0;
+        })
+      );
+    });
+  }
+
+  function sendToHeap(detail) {
+    withHeap(function (heap) {
+      var props = {};
+      props["exp_" + detail.experiment] = detail.variant;
+      if (typeof heap.addUserProperties === "function") heap.addUserProperties(props);
+      if (typeof heap.addEventProperties === "function") {
+        heap.addEventProperties(props);
+        rememberHeapProp(detail.experiment);
+      }
+      heap.track("Experiment Viewed", {
+        experiment: detail.experiment,
+        variant: detail.variant,
+      });
+    });
   }
 
   function trackExposure(key, variant) {
@@ -236,7 +303,7 @@
     } catch (e) {
       /* old browsers without CustomEvent constructor */
     }
-    if (cfg.heap !== false) sendToHeap(detail, false);
+    if (cfg.heap !== false) sendToHeap(detail);
   }
 
   // ---------------------------------------------------------------------------
@@ -381,14 +448,61 @@
       }
     }
     var show = matched ? assigned : "control";
+    var shown = [];
     els.forEach(function (el) {
       if (variantOf(el) === show) {
         showEl(el);
+        shown.push(el);
       } else {
         el.style.display = "none";
       }
     });
-    if (matched) trackExposure(key, assigned);
+    if (!matched) return;
+
+    var waitForView = shown.length > 0 && shown.every(function (el) {
+      return el.getAttribute("data-phab-exposure") === "visible";
+    });
+    if (waitForView) {
+      whenVisible(shown, function () {
+        trackExposure(key, assigned);
+      });
+    } else {
+      trackExposure(key, assigned);
+    }
+  }
+
+  /**
+   * Call fn once, the first time any of the elements is at least half in
+   * the viewport (or a big element fills a good part of it). Without
+   * IntersectionObserver, call fn immediately.
+   */
+  function whenVisible(els, fn) {
+    if (!("IntersectionObserver" in window)) {
+      fn();
+      return;
+    }
+    var done = false;
+    var observer = new IntersectionObserver(
+      function (entries) {
+        if (done) return;
+        for (var i = 0; i < entries.length; i++) {
+          var e = entries[i];
+          var viewportShare = e.rootBounds && e.rootBounds.height
+            ? e.intersectionRect.height / e.rootBounds.height
+            : 0;
+          if (e.isIntersecting && (e.intersectionRatio >= 0.5 || viewportShare >= 0.5)) {
+            done = true;
+            observer.disconnect();
+            fn();
+            return;
+          }
+        }
+      },
+      { threshold: [0, 0.25, 0.5, 0.75, 1] }
+    );
+    els.forEach(function (el) {
+      observer.observe(el);
+    });
   }
 
   function runWidgetTests() {
@@ -428,6 +542,7 @@
   };
 
   if (cfg.pageTest) runPageTest(cfg.pageTest);
+  cleanupHeapProps();
 
   function onReady() {
     handleRedirectLanding();

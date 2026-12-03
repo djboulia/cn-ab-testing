@@ -42,6 +42,8 @@ show variant, record exposure
    - `heap.addEventProperties({ exp_<key>: <variant> })`
    - `heap.track('Experiment Viewed', { experiment: <key>, variant: <variant> })`
 
+6. **Heap property cleanup.** Heap keeps event properties in a cookie across sessions until they are removed, and silently drops all of them past about 4 KB. So once an experiment is paused or removed, the script calls `heap.removeEventProperty('exp_<key>')` for it. Analyze results from the `Experiment Viewed` event (see below), not from `exp_<key>` event properties.
+
 Pages stay fully cacheable: the HTML is identical for every visitor, and only the endpoint response is per-visitor (it sends `Cache-Control: private, no-store`).
 
 ### Bucketing
@@ -104,6 +106,8 @@ Filtered entries are validated the same way as ones entered in the admin.
 3. Build the control content in the first variant and the test content in the second.
 4. The second variant's **name** is its variant key and must match a variant in the experiment (default `test`).
 
+5. **Count Exposure When:** with **Shown on the page** (the default), the exposure is recorded as soon as the variant is revealed. Choose **Scrolled into view** for tests below the fold. The exposure is then recorded only once the variant is at least half visible (or fills half the screen), so visitors who never scroll that far aren't counted. That makes real differences easier to detect.
+
 Both variants are in the HTML but hidden. The script reveals the one the visitor is assigned and removes the other. If the assigned variant doesn't match any widget variant, control is shown and nothing is recorded (a warning is logged to the console).
 
 ## Page-level A/B tests (redirect)
@@ -164,10 +168,24 @@ document.addEventListener('phab:exposure', function (e) { /* e.detail.experiment
 
 ## Measuring results in Heap
 
-1. Build a **funnel** that starts with `Experiment Viewed` where `experiment = donate_cta` and ends with your goal event.
-2. **Group by** `variant`.
+### Name your goal elements
+
+Give the element you're measuring (e.g. the donate button) the **same stable name in every variant**, so one Heap event definition matches it whatever the variant changes:
+
+- Elementor Pro: Advanced → **Attributes**, e.g. `data-heap|donate-cta`. Define the Heap event with the selector `[data-heap="donate-cta"]`.
+- Elementor free: Advanced → **CSS Classes**, e.g. `goal-donate-cta`. Use the selector `.goal-donate-cta`.
+
+Don't put the variant name on the element. Heap already knows the visitor's variant from `Experiment Viewed`. Heap's autocaptured clicks are retroactive, so the definition also covers clicks recorded before you created it.
+
+Prefer the real outcome over a click where you can, for example a donation confirmation or thank-you page view. Server-side events (Heap's track API) only connect to visitors you have identified with `heap.identify()`.
+
+### Analyze
+
+1. Build a **funnel** that starts with `Experiment Viewed` where `experiment = donate_cta` and ends with your goal event. Count **unique users**.
+2. **Group by** `variant`, and set the date range to start when the test went live.
 3. Check the split is close to the configured weights. A large difference usually means a caching or setup problem.
-4. Heap shows conversion rates. Use a significance calculator on the counts before declaring a winner.
+4. Exclude internal traffic, using Heap's IP filters or the `phab_assignments` filter (set staff to `null`).
+5. Run for full weeks, and use a significance calculator on the counts before declaring a winner.
 
 ---
 

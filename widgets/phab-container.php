@@ -137,6 +137,17 @@ class PHAB_Container_Widget extends Widget_Nested_Base
             'dynamic'     => ['active' => false],
         ]);
 
+        $this->add_control('exposure', [
+            'label'       => __('Count Exposure When', 'posthog-ab'),
+            'type'        => Controls_Manager::SELECT,
+            'default'     => 'shown',
+            'options'     => [
+                'shown'   => __('Shown on the page', 'posthog-ab'),
+                'visible' => __('Scrolled into view', 'posthog-ab'),
+            ],
+            'description' => __('Use "Scrolled into view" for tests below the fold, so visitors who never reach the widget aren\'t counted.', 'posthog-ab'),
+        ]);
+
         $repeater = new Repeater();
 
         $repeater->add_control(
@@ -253,21 +264,24 @@ class PHAB_Container_Widget extends Widget_Nested_Base
             // (initially hidden) so that the JS running on the page can show/hide the right experiment
 
             $style = 'visibility:hidden; height:0; overflow:hidden;';
+            $exposure = ('visible' === ($settings['exposure'] ?? 'shown')) ? 'visible' : 'shown';
 
             // ── Control slot ──────────────────────────────────────────────────────
             printf(
-                '<div data-phab-flag="%1$s" data-phab-variant="control" class="phab-ab-container phab-control" style="%2$s">',
+                '<div data-phab-flag="%1$s" data-phab-variant="control" data-phab-exposure="%3$s" class="phab-ab-container phab-control" style="%2$s">',
                 esc_attr($flag_key),
-                esc_attr($style)
+                esc_attr($style),
+                esc_attr($exposure)
             );
             $this->print_child(0);
             echo '</div>';
 
             printf(
-                '<div data-phab-flag="%1$s" data-phab-variant="%2$s" class="phab-ab-container phab-variant" style="%3$s">',
+                '<div data-phab-flag="%1$s" data-phab-variant="%2$s" data-phab-exposure="%4$s" class="phab-ab-container phab-variant" style="%3$s">',
                 esc_attr($flag_key),
                 esc_attr($variant_key),
-                esc_attr($style)
+                esc_attr($style),
+                esc_attr($exposure)
             );
             $this->print_child(1);
             echo '</div>';
