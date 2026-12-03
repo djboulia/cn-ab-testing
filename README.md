@@ -63,14 +63,16 @@ Because the two hashes are independent, raising traffic (e.g. 10% → 50%) only 
 
 ### Settings → A/B Testing
 
-| Column | Meaning |
-| --- | --- |
-| **Experiment Key** | Used by widgets and page tests. Lowercase letters, numbers, `_` and `-`. |
-| **Status** | `Active` experiments are served. `Paused` ones are not (everyone sees control, nothing is recorded). New rows start paused. |
-| **Traffic %** | Share of visitors included in the experiment. Visitors outside it see control and are not recorded. |
-| **Variants** | `key:weight` pairs, e.g. `control:50, test:50` or `control:50, b:25, c:25`. Keep `control` first. |
+Each experiment has its own card:
 
-To remove an experiment, clear its key and save.
+| Field | Meaning |
+| --- | --- |
+| **Experiment key** | Used by widgets and page tests (lowercase letters, numbers, `_` and `-`). Fixed once saved, since changing it would re-bucket visitors and unlink widgets. The card shows how many widgets and page tests use it. |
+| **Status** | `Active` experiments are served. `Paused` ones are not (everyone sees control, nothing is recorded). New experiments start paused. |
+| **Visitors in experiment** | Percentage of visitors included. Visitors left out see control and are not counted. |
+| **Variants** | One row per variant, with a name and a **share of visitors** (%). The first row is always `control`. **+ Add variant** and **Split evenly** help set shares, and the running **Total** turns red if the shares don't add up to 100%. With two variants, changing one share sets the other automatically. |
+
+**Remove** marks an experiment for removal when you save (**Undo remove** reverses it). If shares don't add up to 100% when you save, they're applied in proportion and a notice says so.
 
 General settings:
 
@@ -211,11 +213,13 @@ posthog-ab-elementor/
 │   ├── Frontend.php                # Enqueues phab-frontend.js + window.phabConfig
 │   ├── PageVariant.php             # Page test config for the current request
 │   └── Admin/
-│       ├── Settings.php            # Settings → A/B Testing
+│       ├── Settings.php            # Settings → A/B Testing (experiment editor)
 │       └── PageMeta.php            # Per-page "A/B Page Test" meta box
 ├── widgets/
 │   └── phab-container.php          # Elementor A/B Test widget
+├── assets/css/admin-settings.css   # Experiment editor styles
 ├── assets/js/
+│   ├── admin-settings.js           # Experiment editor (add/remove, shares, totals)
 │   ├── phab-frontend.js            # Client: visitor ID, stored assignments, reveal/redirect, exposures
 │   ├── editor/index.js             # Elementor editor integration
 │   └── frontend/handlers/phab-container.js

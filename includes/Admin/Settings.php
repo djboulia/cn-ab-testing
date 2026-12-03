@@ -18,9 +18,6 @@ class Settings
 
 	const SLUG = 'phab-settings';
 
-	/** Blank rows shown under the existing experiments for adding new ones. */
-	const BLANK_ROWS = 3;
-
 	private static $instance = null;
 
 	public static function instance()
@@ -35,6 +32,7 @@ class Settings
 	{
 		add_action('admin_menu',    [$this, 'add_menu']);
 		add_action('admin_init',    [$this, 'register_settings']);
+		add_action('admin_enqueue_scripts', [$this, 'enqueue_assets']);
 	}
 
 	// -------------------------------------------------------------------------
@@ -120,18 +118,27 @@ class Settings
 			}
 			$seen[$key] = true;
 
-			$variants = Experiments::parse_variants((string) ($row['variants'] ?? ''));
+			$variants = $this->sanitize_variants($row['variants'] ?? [], $key);
 			$status   = ('active' === ($row['status'] ?? '')) ? Experiments::STATUS_ACTIVE : Experiments::STATUS_PAUSED;
+			$total    = array_sum(array_column($variants, 'weight'));
 
-			if (! $variants || array_sum(array_column($variants, 'weight')) <= 0) {
+			if (! $variants || $total <= 0) {
 				$variants = Experiments::parse_variants('control:50, test:50');
 				$status   = Experiments::STATUS_PAUSED;
 				add_settings_error(PHAB_OPTION_KEY, 'phab_variants_' . $key, sprintf(
 					/* translators: %s: experiment key */
-					__('Experiment "%s" had no valid variants. It was reset to "control:50, test:50" and paused.', 'posthog-ab'),
+					__('Experiment "%s" had no variants with a share above 0%%. It was reset to control 50%% / test 50%% and paused.', 'posthog-ab'),
 					$key
 				), 'warning');
-			} elseif (! in_array('control', array_column($variants, 'key'), true)) {
+			} elseif (abs($total - 100) > 0.5) {
+				add_settings_error(PHAB_OPTION_KEY, 'phab_total_' . $key, sprintf(
+					/* translators: 1: experiment key, 2: total percentage */
+					__('The variant shares for "%1$s" add up to %2$s%% instead of 100%%. They are applied in proportion (e.g. 30%% and 30%% split visitors 50/50).', 'posthog-ab'),
+					$key,
+					round($total, 2)
+				), 'warning');
+			}
+			if ($variants && ! in_array('control', array_column($variants, 'key'), true)) {
 				add_settings_error(PHAB_OPTION_KEY, 'phab_control_' . $key, sprintf(
 					/* translators: %s: experiment key */
 					__('Experiment "%s" has no "control" variant. Widgets and page tests show their first (control) slot only to visitors assigned "control".', 'posthog-ab'),
@@ -150,6 +157,43 @@ class Settings
 		$output['experiments'] = $experiments;
 
 		return $output;
+	}
+
+	/**
+	 * Variants from the form (rows of key + weight), or the older
+	 * "control:50, test:50" text format.
+	 */
+	private function sanitize_variants($raw, string $experiment_key): array
+	{
+		if (is_string($raw)) {
+			return Experiments::parse_variants($raw);
+		}
+		$variants = [];
+		$seen     = [];
+		foreach ((array) $raw as $row) {
+			if (! is_array($row)) {
+				continue;
+			}
+			$key = sanitize_key($row['key'] ?? '');
+			if ('' === $key) {
+				continue;
+			}
+			if (isset($seen[$key])) {
+				add_settings_error(PHAB_OPTION_KEY, 'phab_dupvar_' . $experiment_key . '_' . $key, sprintf(
+					/* translators: 1: variant name, 2: experiment key */
+					__('Variant "%1$s" appears more than once in "%2$s"; only the first was kept.', 'posthog-ab'),
+					$key,
+					$experiment_key
+				), 'warning');
+				continue;
+			}
+			$seen[$key]  = true;
+			$variants[] = [
+				'key'    => $key,
+				'weight' => max(0.0, min(100.0, (float) ($row['weight'] ?? 0))),
+			];
+		}
+		return $variants;
 	}
 
 	// -------------------------------------------------------------------------
@@ -200,59 +244,228 @@ class Settings
 		echo '<p class="description">' . esc_html__('Leave blank for this site only. Set a parent domain (e.g. .example.org) to share the visitor ID, and so the assigned variants, with apps on subdomains.', 'posthog-ab') . '</p>';
 	}
 
+	/**
+	 * Load the experiment editor's script and styles on this page only.
+	 */
+	public function enqueue_assets($hook)
+	{
+		if ('settings_page_' . self::SLUG !== $hook) {
+			return;
+		}
+		wp_enqueue_style('phab-admin-settings', PHAB_URL . 'assets/css/admin-settings.css', [], PHAB_VERSION);
+		wp_enqueue_script('phab-admin-settings', PHAB_URL . 'assets/js/admin-settings.js', [], PHAB_VERSION, true);
+	}
+
 	public function render_experiments_section()
 	{
 		$settings    = $this->settings();
-		$experiments = is_array($settings['experiments'] ?? null) ? $settings['experiments'] : [];
-		$name        = PHAB_OPTION_KEY . '[experiments]';
+		$experiments = is_array($settings['experiments'] ?? null) ? array_values($settings['experiments']) : [];
+		$usage       = $this->experiment_usage();
 
-		echo '<p>' . esc_html__('Each experiment key is used by A/B widgets and page tests. Visitors are bucketed on the server, so the same visitor always gets the same variant.', 'posthog-ab') . '</p>';
-		echo '<ul style="list-style:disc;margin-left:2em;">';
-		echo '<li>' . esc_html__('Traffic % — share of visitors included in the experiment. Raising it only adds visitors; nobody already included changes variant.', 'posthog-ab') . '</li>';
-		echo '<li>' . esc_html__('Variants — key:weight pairs, e.g. "control:50, test:50". Keep "control" as the first variant. Don\'t change weights while a test is running.', 'posthog-ab') . '</li>';
-		echo '<li>' . esc_html__('To remove an experiment, clear its key and save.', 'posthog-ab') . '</li>';
+		echo '<p class="phab-intro">' . esc_html__('Widgets and page tests refer to an experiment by its key. Each visitor is assigned a variant on the server and keeps it on every visit.', 'posthog-ab') . '</p>';
+		echo '<ul class="phab-help">';
+		echo '<li>' . esc_html__('Visitors in experiment: visitors left out see the control and are not counted. Raising it later only adds visitors; nobody already included changes variant.', 'posthog-ab') . '</li>';
+		echo '<li>' . esc_html__('Variants: the first is always the control (the page as it is today). Other names must match the widget\'s second variant name, or the page test\'s Variant Key.', 'posthog-ab') . '</li>';
+		echo '<li>' . esc_html__('Don\'t change shares or remove variants while a test is running; that moves visitors between variants.', 'posthog-ab') . '</li>';
 		echo '</ul>';
 		?>
-		<table class="widefat striped" style="max-width:1100px;">
-			<thead>
-				<tr>
-					<th><?php esc_html_e('Experiment Key', 'posthog-ab'); ?></th>
-					<th><?php esc_html_e('Description', 'posthog-ab'); ?></th>
-					<th><?php esc_html_e('Status', 'posthog-ab'); ?></th>
-					<th><?php esc_html_e('Traffic %', 'posthog-ab'); ?></th>
-					<th><?php esc_html_e('Variants', 'posthog-ab'); ?></th>
-				</tr>
-			</thead>
-			<tbody>
-				<?php
-				$rows = array_merge(array_values($experiments), array_fill(0, self::BLANK_ROWS, null));
-				foreach ($rows as $i => $exp) :
-					$prefix   = $name . '[' . $i . ']';
-					$key      = $exp['key'] ?? '';
-					$desc     = $exp['description'] ?? '';
-					$status   = $exp['status'] ?? Experiments::STATUS_PAUSED;
-					$traffic  = $exp ? (float) $exp['traffic'] : 100;
-					$variants = $exp ? Experiments::format_variants($exp['variants']) : 'control:50, test:50';
-				?>
-					<tr>
-						<td><input type="text" name="<?php echo esc_attr($prefix . '[key]'); ?>" value="<?php echo esc_attr($key); ?>" placeholder="<?php echo $exp ? '' : esc_attr__('new_experiment', 'posthog-ab'); ?>" class="regular-text" style="width:100%;"></td>
-						<td><input type="text" name="<?php echo esc_attr($prefix . '[description]'); ?>" value="<?php echo esc_attr($desc); ?>" style="width:100%;"></td>
-						<td>
-							<select name="<?php echo esc_attr($prefix . '[status]'); ?>">
-								<option value="active" <?php selected($status, Experiments::STATUS_ACTIVE); ?>><?php esc_html_e('Active', 'posthog-ab'); ?></option>
-								<option value="paused" <?php selected($status, Experiments::STATUS_PAUSED); ?>><?php esc_html_e('Paused', 'posthog-ab'); ?></option>
-							</select>
-						</td>
-						<td><input type="number" min="0" max="100" step="any" name="<?php echo esc_attr($prefix . '[traffic]'); ?>" value="<?php echo esc_attr((string) $traffic); ?>" class="small-text"></td>
-						<td><input type="text" name="<?php echo esc_attr($prefix . '[variants]'); ?>" value="<?php echo esc_attr($variants); ?>" style="width:100%;"></td>
-					</tr>
-				<?php endforeach; ?>
-			</tbody>
-		</table>
+		<div class="phab-experiments" data-next-index="<?php echo esc_attr((string) max(1, count($experiments))); ?>">
+			<?php
+			if ($experiments) {
+				foreach ($experiments as $i => $exp) {
+					$this->render_experiment_card((string) $i, $exp, $usage[$exp['key']] ?? null);
+				}
+			} else {
+				$this->render_experiment_card('0', null, null);
+			}
+			?>
+		</div>
+		<p>
+			<button type="button" class="button phab-add-experiment">+ <?php esc_html_e('Add experiment', 'posthog-ab'); ?></button>
+		</p>
+		<template id="phab-experiment-template">
+			<?php $this->render_experiment_card('__I__', null, null); ?>
+		</template>
+		<template id="phab-variant-template">
+			<?php $this->render_variant_row('__I__', '__J__', '', 0, false); ?>
+		</template>
 		<?php
 		if (has_filter('phab_experiments')) {
-			echo '<p><em>' . esc_html__('Note: code on this site uses the phab_experiments filter, so the experiments actually served may differ from this table.', 'posthog-ab') . '</em></p>';
+			echo '<p><em>' . esc_html__('Note: code on this site uses the phab_experiments filter, so the experiments actually served may differ from what is shown here.', 'posthog-ab') . '</em></p>';
 		}
+	}
+
+	/**
+	 * One experiment's editor. $exp is null for a new, unsaved experiment.
+	 */
+	private function render_experiment_card(string $i, ?array $exp, ?array $usage): void
+	{
+		$prefix   = PHAB_OPTION_KEY . '[experiments][' . $i . ']';
+		$is_new   = null === $exp;
+		$key      = $exp['key'] ?? '';
+		$desc     = $exp['description'] ?? '';
+		$status   = $exp['status'] ?? Experiments::STATUS_PAUSED;
+		$traffic  = $exp ? (float) $exp['traffic'] : 100.0;
+		$variants = $exp ? self::as_percentages($exp['variants']) : [
+			['key' => 'control', 'weight' => 50.0],
+			['key' => 'test', 'weight' => 50.0],
+		];
+		?>
+		<div class="phab-exp<?php echo $is_new ? ' phab-exp-new' : ''; ?>" data-index="<?php echo esc_attr($i); ?>" data-next-variant="<?php echo esc_attr((string) count($variants)); ?>">
+			<div class="phab-exp-header">
+				<?php if ($is_new) : ?>
+					<label class="phab-field phab-field-key">
+						<span><?php esc_html_e('Experiment key', 'posthog-ab'); ?></span>
+						<input type="text" name="<?php echo esc_attr($prefix . '[key]'); ?>" value="" placeholder="donate_cta" pattern="[a-z0-9_\-]+" title="<?php esc_attr_e('Lowercase letters, numbers, _ and -', 'posthog-ab'); ?>">
+					</label>
+				<?php else : ?>
+					<div class="phab-field phab-field-key">
+						<span><?php esc_html_e('Experiment key', 'posthog-ab'); ?></span>
+						<code class="phab-key"><?php echo esc_html($key); ?></code>
+						<input type="hidden" name="<?php echo esc_attr($prefix . '[key]'); ?>" value="<?php echo esc_attr($key); ?>">
+						<span class="phab-usage"><?php echo esc_html($this->usage_label($usage)); ?></span>
+					</div>
+				<?php endif; ?>
+				<label class="phab-field phab-field-status">
+					<span><?php esc_html_e('Status', 'posthog-ab'); ?></span>
+					<select name="<?php echo esc_attr($prefix . '[status]'); ?>">
+						<option value="active" <?php selected($status, Experiments::STATUS_ACTIVE); ?>><?php esc_html_e('Active', 'posthog-ab'); ?></option>
+						<option value="paused" <?php selected($status, Experiments::STATUS_PAUSED); ?>><?php esc_html_e('Paused', 'posthog-ab'); ?></option>
+					</select>
+				</label>
+				<button type="button" class="button-link phab-remove-experiment"><?php esc_html_e('Remove', 'posthog-ab'); ?></button>
+			</div>
+
+			<label class="phab-field phab-field-desc">
+				<span><?php esc_html_e('Description', 'posthog-ab'); ?></span>
+				<input type="text" name="<?php echo esc_attr($prefix . '[description]'); ?>" value="<?php echo esc_attr($desc); ?>" placeholder="<?php esc_attr_e('What is being tested, and the goal', 'posthog-ab'); ?>">
+			</label>
+
+			<div class="phab-field phab-field-traffic">
+				<label for="<?php echo esc_attr('phab-traffic-' . $i); ?>"><?php esc_html_e('Visitors in experiment', 'posthog-ab'); ?></label>
+				<span class="phab-percent">
+					<input type="number" id="<?php echo esc_attr('phab-traffic-' . $i); ?>" min="0" max="100" step="any" name="<?php echo esc_attr($prefix . '[traffic]'); ?>" value="<?php echo esc_attr(self::number($traffic)); ?>">%
+				</span>
+			</div>
+
+			<div class="phab-field phab-field-variants">
+				<span><?php esc_html_e('Variants', 'posthog-ab'); ?></span>
+				<table class="phab-variants">
+					<thead>
+						<tr>
+							<th><?php esc_html_e('Name', 'posthog-ab'); ?></th>
+							<th><?php esc_html_e('Share of visitors', 'posthog-ab'); ?></th>
+							<th><span class="screen-reader-text"><?php esc_html_e('Remove', 'posthog-ab'); ?></span></th>
+						</tr>
+					</thead>
+					<tbody>
+						<?php
+						foreach ($variants as $j => $variant) {
+							$this->render_variant_row($i, (string) $j, $variant['key'], (float) $variant['weight'], 0 === $j && 'control' === $variant['key']);
+						}
+						?>
+					</tbody>
+					<tfoot>
+						<tr>
+							<td>
+								<button type="button" class="button button-small phab-add-variant">+ <?php esc_html_e('Add variant', 'posthog-ab'); ?></button>
+								<button type="button" class="button button-small phab-split-evenly"><?php esc_html_e('Split evenly', 'posthog-ab'); ?></button>
+							</td>
+							<td class="phab-total" aria-live="polite"></td>
+							<td></td>
+						</tr>
+					</tfoot>
+				</table>
+			</div>
+		</div>
+		<?php
+	}
+
+	private function render_variant_row(string $i, string $j, string $key, float $weight, bool $locked): void
+	{
+		$prefix = PHAB_OPTION_KEY . '[experiments][' . $i . '][variants][' . $j . ']';
+		?>
+		<tr class="phab-variant">
+			<td>
+				<?php if ($locked) : ?>
+					<input type="text" name="<?php echo esc_attr($prefix . '[key]'); ?>" value="control" readonly class="phab-variant-key phab-locked" aria-label="<?php esc_attr_e('Variant name', 'posthog-ab'); ?>">
+				<?php else : ?>
+					<input type="text" name="<?php echo esc_attr($prefix . '[key]'); ?>" value="<?php echo esc_attr($key); ?>" class="phab-variant-key" placeholder="test" pattern="[a-z0-9_\-]+" title="<?php esc_attr_e('Lowercase letters, numbers, _ and -', 'posthog-ab'); ?>" aria-label="<?php esc_attr_e('Variant name', 'posthog-ab'); ?>">
+				<?php endif; ?>
+			</td>
+			<td>
+				<span class="phab-percent">
+					<input type="number" min="0" max="100" step="any" name="<?php echo esc_attr($prefix . '[weight]'); ?>" value="<?php echo esc_attr(self::number($weight)); ?>" class="phab-variant-weight" aria-label="<?php esc_attr_e('Share of visitors (%)', 'posthog-ab'); ?>">%
+				</span>
+			</td>
+			<td>
+				<?php if (! $locked) : ?>
+					<button type="button" class="button-link phab-remove-variant" aria-label="<?php esc_attr_e('Remove variant', 'posthog-ab'); ?>">&times;</button>
+				<?php endif; ?>
+			</td>
+		</tr>
+		<?php
+	}
+
+	/**
+	 * Show stored weights as percentages adding up to 100.
+	 */
+	private static function as_percentages(array $variants): array
+	{
+		$total = array_sum(array_map(function ($v) {
+			return max(0, (float) $v['weight']);
+		}, $variants));
+		if ($total <= 0) {
+			return $variants;
+		}
+		return array_map(function ($v) use ($total) {
+			return ['key' => $v['key'], 'weight' => round(max(0, (float) $v['weight']) / $total * 100, 2)];
+		}, $variants);
+	}
+
+	/** "50" rather than "50.0"; keeps decimals when present. */
+	private static function number(float $n): string
+	{
+		return rtrim(rtrim(number_format($n, 2, '.', ''), '0'), '.');
+	}
+
+	/**
+	 * Widget and page-test counts per experiment key.
+	 *
+	 * @return array<string, array{widgets: int, pages: int}>
+	 */
+	private function experiment_usage(): array
+	{
+		$usage = [];
+		foreach ($this->get_ab_widget_instances() as $row) {
+			$k = (string) $row['flag_key'];
+			$usage[$k]['widgets'] = ($usage[$k]['widgets'] ?? 0) + 1;
+		}
+		foreach ($this->get_page_variants() as $row) {
+			$k = (string) $row['flag_key'];
+			$usage[$k]['pages'] = ($usage[$k]['pages'] ?? 0) + 1;
+		}
+		return $usage;
+	}
+
+	private function usage_label(?array $usage): string
+	{
+		$widgets = (int) ($usage['widgets'] ?? 0);
+		$pages   = (int) ($usage['pages'] ?? 0);
+		if (! $widgets && ! $pages) {
+			return __('Not used by any widget or page yet', 'posthog-ab');
+		}
+		$parts = [];
+		if ($widgets) {
+			/* translators: %d: number of widgets */
+			$parts[] = sprintf(_n('%d widget', '%d widgets', $widgets, 'posthog-ab'), $widgets);
+		}
+		if ($pages) {
+			/* translators: %d: number of page tests */
+			$parts[] = sprintf(_n('%d page test', '%d page tests', $pages, 'posthog-ab'), $pages);
+		}
+		/* translators: %s: e.g. "2 widgets, 1 page test" */
+		return sprintf(__('Used by %s', 'posthog-ab'), implode(', ', $parts));
 	}
 
 	/**

@@ -1,0 +1,133 @@
+/* Settings → A/B Testing: experiment editor */
+
+.phab-experiments {
+  display: grid;
+  gap: 16px;
+  max-width: 860px;
+}
+
+.phab-exp {
+  background: #fff;
+  border: 1px solid #c3c4c7;
+  border-radius: 4px;
+  padding: 16px 20px;
+  display: grid;
+  gap: 14px;
+}
+
+.phab-exp-removed {
+  opacity: 0.55;
+  background: #f6f7f7;
+}
+.phab-exp-removed .phab-field-desc,
+.phab-exp-removed .phab-field-traffic,
+.phab-exp-removed .phab-field-variants {
+  display: none;
+}
+.phab-removed-note {
+  margin: 0;
+  color: #b32d2e;
+}
+
+.phab-exp-header {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.phab-field-key {
+  flex: 1 1 260px;
+}
+.phab-exp-header .phab-remove-experiment {
+  color: #b32d2e;
+  margin-bottom: 6px;
+}
+
+.phab-field > span:first-child,
+.phab-field > label:first-child {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.phab-field input[type="text"] {
+  width: 100%;
+}
+.phab-field .description {
+  margin-top: 4px;
+}
+
+.phab-key {
+  font-size: 14px;
+  padding: 3px 6px;
+}
+.phab-usage {
+  display: block;
+  margin-top: 4px;
+  color: #646970;
+  font-size: 12px;
+}
+
+.phab-percent {
+  white-space: nowrap;
+}
+.phab-percent input[type="number"] {
+  width: 80px;
+  margin-right: 3px;
+}
+
+.phab-help {
+  list-style: disc;
+  margin: 0 0 16px 20px;
+  max-width: 860px;
+  color: #50575e;
+}
+
+.phab-variants {
+  border-collapse: collapse;
+}
+.phab-variants th {
+  text-align: left;
+  font-weight: normal;
+  color: #646970;
+  padding: 0 8px 4px 0;
+}
+.phab-variants td {
+  padding: 3px 8px 3px 0;
+  vertical-align: middle;
+}
+.phab-variants td:first-child input {
+  width: 260px;
+  max-width: 100%;
+}
+.phab-variants tfoot td {
+  padding-top: 8px;
+}
+.phab-variant-key.phab-locked {
+  background: #f6f7f7;
+  color: #50575e;
+}
+.phab-remove-variant {
+  font-size: 18px;
+  line-height: 1;
+  color: #b32d2e;
+  text-decoration: none;
+}
+
+.phab-total {
+  font-weight: 600;
+}
+.phab-total-ok {
+  color: #008a20;
+}
+.phab-total-bad {
+  color: #b32d2e;
+}
+
+@media (max-width: 600px) {
+  .phab-exp {
+    padding: 12px;
+  }
+  .phab-variants td:first-child input {
+    width: 150px;
+  }
+}
