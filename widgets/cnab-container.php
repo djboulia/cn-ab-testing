@@ -18,7 +18,7 @@ if (! defined('ABSPATH')) {
  *
  * @since 3.15.0
  */
-class PHAB_Container_Widget extends Widget_Nested_Base
+class CNAB_Container_Widget extends Widget_Nested_Base
 {
 
     private $optimized_markup = null;
@@ -31,12 +31,12 @@ class PHAB_Container_Widget extends Widget_Nested_Base
 
     public function get_name()
     {
-        return 'phab-container';
+        return 'cnab-container';
     }
 
     public function get_title()
     {
-        return esc_html__('PostHog A/B Test', 'posthog-ab');
+        return esc_html__('A/B Test', 'cn-ab-testing');
     }
 
     public function get_icon()
@@ -46,17 +46,17 @@ class PHAB_Container_Widget extends Widget_Nested_Base
 
     public function get_keywords()
     {
-        return ['nested', 'toggle', 'ab', 'test', 'posthog',];
+        return ['nested', 'toggle', 'ab', 'test', 'experiment', 'split'];
     }
 
     public function get_style_depends(): array
     {
-        return ['phab-container'];
+        return ['cnab-container'];
     }
 
     public function get_script_depends(): array
     {
-        return ['phab-container-frontend'];
+        return ['cnab-container-frontend'];
     }
 
     public function show_in_panel(): bool
@@ -76,7 +76,7 @@ class PHAB_Container_Widget extends Widget_Nested_Base
             'settings' => [
                 '_title' => sprintf(
                     /* translators: %s: Item name. */
-                    __('%s', 'posthog-ab'),
+                    __('%s', 'cn-ab-testing'),
                     $name
                 ),
                 'content_width' => 'full',
@@ -100,41 +100,52 @@ class PHAB_Container_Widget extends Widget_Nested_Base
     protected function get_default_children_title()
     {
         /* translators: %d: Item index. */
-        return esc_html__('Item #%d', 'posthog-ab');
+        return esc_html__('Item #%d', 'cn-ab-testing');
     }
 
     protected function get_default_children_placeholder_selector()
     {
-        return '.phab-container';
+        return '.cnab-container';
     }
 
     protected function get_default_children_container_placeholder_selector()
     {
-        return '.phab-container-item';
+        return '.cnab-container-item';
     }
 
     protected function get_html_wrapper_class()
     {
-        return 'phab-widget-accordion';
+        return 'cnab-widget-accordion';
     }
 
     protected function register_controls()
     {
         if (null === $this->optimized_markup) {
             $this->optimized_markup = Plugin::$instance->experiments->is_feature_active('e_optimized_markup') && ! $this->has_widget_inner_wrapper();
-            $this->widget_container_selector = $this->optimized_markup ? '' : ' > .phab-widget-accordion';
+            $this->widget_container_selector = $this->optimized_markup ? '' : ' > .cnab-widget-accordion';
         }
 
         $this->start_controls_section('section_items', [
-            'label' => esc_html__('Experiment', 'posthog-ab'),
+            'label' => esc_html__('Experiment', 'cn-ab-testing'),
         ]);
 
         $this->add_control('flag_key', [
-            'label'       => __('Feature Flag Key', 'posthog-ab'),
+            'label'       => __('Experiment Key', 'cn-ab-testing'),
             'type'        => Controls_Manager::TEXT,
             'placeholder' => 'my-homepage-test',
-            'description' => __('The PostHog feature flag key — must match exactly.', 'posthog-ab'),
+            'description' => __('The experiment key from Settings → A/B Testing — must match exactly. The second variant\'s name must match one of the experiment\'s variant keys (default: test).', 'cn-ab-testing'),
             'dynamic'     => ['active' => false],
+        ]);
+
+        $this->add_control('exposure', [
+            'label'       => __('Count Exposure When', 'cn-ab-testing'),
+            'type'        => Controls_Manager::SELECT,
+            'default'     => 'shown',
+            'options'     => [
+                'shown'   => __('Shown on the page', 'cn-ab-testing'),
+                'visible' => __('Scrolled into view', 'cn-ab-testing'),
+            ],
+            'description' => __('Use "Scrolled into view" for tests below the fold, so visitors who never reach the widget aren\'t counted.', 'cn-ab-testing'),
         ]);
 
         $repeater = new Repeater();
@@ -142,10 +153,10 @@ class PHAB_Container_Widget extends Widget_Nested_Base
         $repeater->add_control(
             'item_title',
             [
-                'label' => esc_html__('Variant Name', 'posthog-ab'),
+                'label' => esc_html__('Variant Name', 'cn-ab-testing'),
                 'type' => Controls_Manager::TEXT,
-                'default' => esc_html__('Item Title', 'posthog-ab'),
-                'placeholder' => esc_html__('Item Title', 'posthog-ab'),
+                'default' => esc_html__('Item Title', 'cn-ab-testing'),
+                'placeholder' => esc_html__('Item Title', 'cn-ab-testing'),
                 'label_block' => true,
                 'dynamic' => [
                     'active' => false,
@@ -156,20 +167,20 @@ class PHAB_Container_Widget extends Widget_Nested_Base
         $this->add_control(
             'items',
             [
-                'label' => esc_html__('A/B Test Variants', 'posthog-ab'),
+                'label' => esc_html__('A/B Test Variants', 'cn-ab-testing'),
                 'type' => Control_Nested_Repeater::CONTROL_TYPE,
                 'fields' => $repeater->get_controls(),
                 'default' => [
                     [
-                        'item_title' => esc_html__('control', 'posthog-ab'),
+                        'item_title' => esc_html__('control', 'cn-ab-testing'),
                     ],
                     [
-                        'item_title' => esc_html__('test', 'posthog-ab'),
+                        'item_title' => esc_html__('test', 'cn-ab-testing'),
                     ],
                 ],
                 'title_field' => '{{{ item_title }}}',
                 'prevent_empty' => true, // Prevents removing all items
-                'classes' => 'phab-container-repeater',    // set this class so our editor hook can find it
+                'classes' => 'cnab-container-repeater',    // set this class so our editor hook can find it
             ]
         );
 
@@ -182,7 +193,7 @@ class PHAB_Container_Widget extends Widget_Nested_Base
         $items = $settings['items'];
         $id_int = substr($this->get_id_int(), 0, 3);
         $items_title_html = '';
-        $this->add_render_attribute('elementor-accordion', 'class', 'phab-container');
+        $this->add_render_attribute('elementor-accordion', 'class', 'cnab-container');
         $this->add_render_attribute('elementor-accordion', 'aria-label', 'Accordion. Open links with Enter or Space, close with Escape, and navigate with Arrow Keys');
         $default_state = 'expanded'; // for our AB test, we want all items to be expanded by default, so we set this to 'expanded' and ignore any user setting for default state
         $flag_key         = sanitize_key($settings['flag_key'] ?? '');
@@ -193,7 +204,7 @@ class PHAB_Container_Widget extends Widget_Nested_Base
             // ── Validation notice (editor only) ──────────────────────────────────
             if (! $flag_key) {
                 echo '<div style="padding:.75em 1em;background:#fff3cd;border-left:4px solid #ffc107;margin-bottom:8px;font-size:13px;">' .
-                    esc_html__('⚠ Set a Feature Flag Key in the Experiment panel.', 'posthog-ab') .
+                    esc_html__('⚠ Set an Experiment Key in the Experiment panel.', 'cn-ab-testing') .
                     '</div>';
             }
 
@@ -201,8 +212,8 @@ class PHAB_Container_Widget extends Widget_Nested_Base
                 $accordion_count = $index + 1;
                 $item_setting_key = $this->get_repeater_setting_key('item_title', 'items', $index);
                 $item_summary_key = $this->get_repeater_setting_key('item_summary', 'items', $index);
-                $item_classes = ['phab-container-item'];
-                $item_id =  'phab-container-item-' . $id_int . $index;
+                $item_classes = ['cnab-container-item'];
+                $item_id =  'cnab-container-item-' . $id_int . $index;
                 $item_title = $index === 0 ? 'A: ' : 'B: ' . $item['item_title'];
                 $is_open = 'expanded' === $default_state && 0 === $index ? 'open' : '';
 
@@ -212,7 +223,7 @@ class PHAB_Container_Widget extends Widget_Nested_Base
                 ]);
 
                 $this->add_render_attribute($item_summary_key, [
-                    'class' => ['phab-container-item-title'],
+                    'class' => ['cnab-container-item-title'],
                     'data-accordion-index' => $accordion_count,
                     'tabindex' => 0 === $index ? 0 : -1,
                     'aria-expanded' => 'true',
@@ -233,7 +244,7 @@ class PHAB_Container_Widget extends Widget_Nested_Base
 ?>
                 <details <?php echo wp_kses_post($title_render_attributes); ?>>
                     <summary <?php echo wp_kses_post($summary_render_attributes); ?>>
-                        <span class='phab-item-title-header'><?php echo wp_kses_post("<div class=\"phab-container-item-title-text\"> $item_title </div>"); ?></span>
+                        <span class='cnab-item-title-header'><?php echo wp_kses_post("<div class=\"cnab-container-item-title-text\"> $item_title </div>"); ?></span>
                     </summary>
                     <?php echo $item_content; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped 
                     ?>
@@ -253,21 +264,24 @@ class PHAB_Container_Widget extends Widget_Nested_Base
             // (initially hidden) so that the JS running on the page can show/hide the right experiment
 
             $style = 'visibility:hidden; height:0; overflow:hidden;';
+            $exposure = ('visible' === ($settings['exposure'] ?? 'shown')) ? 'visible' : 'shown';
 
             // ── Control slot ──────────────────────────────────────────────────────
             printf(
-                '<div data-phab-flag="%1$s" data-phab-variant="control" class="phab-ab-container phab-control" style="%2$s">',
+                '<div data-cnab-flag="%1$s" data-cnab-variant="control" data-cnab-exposure="%3$s" class="cnab-ab-container cnab-control" style="%2$s">',
                 esc_attr($flag_key),
-                esc_attr($style)
+                esc_attr($style),
+                esc_attr($exposure)
             );
             $this->print_child(0);
             echo '</div>';
 
             printf(
-                '<div data-phab-flag="%1$s" data-phab-variant="%2$s" class="phab-ab-container phab-variant" style="%3$s">',
+                '<div data-cnab-flag="%1$s" data-cnab-variant="%2$s" data-cnab-exposure="%4$s" class="cnab-ab-container cnab-variant" style="%3$s">',
                 esc_attr($flag_key),
                 esc_attr($variant_key),
-                esc_attr($style)
+                esc_attr($style),
+                esc_attr($exposure)
             );
             $this->print_child(1);
             echo '</div>';
@@ -304,7 +318,7 @@ class PHAB_Container_Widget extends Widget_Nested_Base
     {
         return array_merge(parent::get_initial_config(), [
             'support_improved_repeaters' => true,
-            'target_container' => ['.phab-container'],
+            'target_container' => ['.cnab-container'],
             'node' => 'details',
             'is_interlaced' => true,
         ]);
@@ -319,11 +333,11 @@ class PHAB_Container_Widget extends Widget_Nested_Base
 
             <# if ( ! flagKey ) { #>
                 <div style="padding:.75em 1em;background:#fff3cd;border-left:4px solid #ffc107;margin-bottom:8px;font-size:13px;">
-                    ⚠ Set a Feature Flag Key in the Experiment panel.
+                    ⚠ Set an Experiment Key in the Experiment panel.
                 </div>
                 <# } #>
 
-                    <div class="phab-container" aria-label="Accordion. Open links with Enter or Space, close with Escape, and navigate with Arrow Keys">
+                    <div class="cnab-container" aria-label="Accordion. Open links with Enter or Space, close with Escape, and navigate with Arrow Keys">
                         <# if ( settings['items'] ) {
                             const elementUid=view.getIDInt().toString().substring( 0, 3 ),
                             defaultState='expanded'
@@ -337,19 +351,19 @@ class PHAB_Container_Widget extends Widget_Nested_Base
                                 itemTitleKey='item-' + itemUid,
                                 ariaExpanded='true' ;
 
-                                itemId='phab-container-item-' + itemUid;
+                                itemId='cnab-container-item-' + itemUid;
 
-                                const itemWrapperAttributes={ 'id' : itemId, 'class' : [ 'phab-container-item' , 'e-normal' ],
+                                const itemWrapperAttributes={ 'id' : itemId, 'class' : [ 'cnab-container-item' , 'e-normal' ],
                                 };
 
                                 itemWrapperAttributes['open']=true;
 
                                 view.addRenderAttribute( itemWrapperKey, itemWrapperAttributes );
 
-                                view.addRenderAttribute( itemTitleKey, { 'class' : ['phab-container-item-title'], 'data-accordion-index' : itemCount, 'tabindex' : 0===index ? 0 : -1, 'aria-expanded' : ariaExpanded, 'aria-controls' : itemId,
+                                view.addRenderAttribute( itemTitleKey, { 'class' : ['cnab-container-item-title'], 'data-accordion-index' : itemCount, 'tabindex' : 0===index ? 0 : -1, 'aria-expanded' : ariaExpanded, 'aria-controls' : itemId,
                                 });
 
-                                view.addRenderAttribute( itemTitleTextKey, { 'class' : ['phab-container-item-title-text'], 'data-binding-index' : itemCount, 'data-binding-type' : 'repeater-item' , 'data-binding-repeater-name' : 'items' , 'data-binding-setting' : ['item_title', 'element_css_id' ], 'data-binding-config' : JSON.stringify({ 'element_css_id' : {
+                                view.addRenderAttribute( itemTitleTextKey, { 'class' : ['cnab-container-item-title-text'], 'data-binding-index' : itemCount, 'data-binding-type' : 'repeater-item' , 'data-binding-repeater-name' : 'items' , 'data-binding-setting' : ['item_title', 'element_css_id' ], 'data-binding-config' : JSON.stringify({ 'element_css_id' : {
                                 editType: 'attribute' ,
                                 attr: 'id' ,
                                 selector: 'details'
@@ -362,7 +376,7 @@ class PHAB_Container_Widget extends Widget_Nested_Base
 
                                 <details {{{ view.getRenderAttributeString( itemWrapperKey ) }}}>
                                     <summary {{{ view.getRenderAttributeString( itemTitleKey ) }}}>
-                                        <span class="phab-item-title-header">
+                                        <span class="cnab-item-title-header">
                                             <div {{{ view.getRenderAttributeString( itemTitleTextKey ) }}}>
                                                 {{{ index === 0 ? 'A: ' : 'B: ' }}} {{{ item.item_title }}}
                                             </div>

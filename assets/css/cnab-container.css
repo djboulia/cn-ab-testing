@@ -1,0 +1,212 @@
+/* =============================================================================
+   cnab-container.css
+   Adapted from Elementor's widget-nested-accordion SCSS.
+   Uses <details>/<summary> native elements + CSS custom properties.
+   ============================================================================= */
+
+.cnab-widget-accordion {
+  --cnab-container-title-font-size: 1.25rem;
+  --cnab-container-border-width: 1px;
+  --cnab-container-border-color: #d5d8dc;
+  --cnab-container-border-style: solid;
+  --cnab-container-item-space-between: 0px;
+  --cnab-container-padding: 14px 20px;
+  --cnab-container-border-radius: 0px;
+  --cnab-container-icon-size: 15px;
+  --cnab-container-icon-gap: 0 10px;
+  --cnab-container-title-icon-order: initial; /* end = initial, start = -1 */
+  --cnab-container-title-normal-color: #fff;
+  --cnab-container-title-background-color: #6435c9;
+  --cnab-container-title-hover-color: #fff;
+  --cnab-container-title-active-color: #fff;
+  --cnab-container-icon-normal-color: var(--cnab-container-title-normal-color);
+  --cnab-container-icon-hover-color: var(--cnab-container-title-hover-color);
+  --cnab-container-icon-active-color: var(--cnab-container-title-active-color);
+
+  width: 100%;
+}
+
+/* ── Wrapper ─────────────────────────────────────────────────────────────── */
+
+.cnab-container {
+  width: 100%;
+}
+
+/* ── Remove default <details> disclosure triangle ────────────────────────── */
+
+.cnab-container-item > summary::-webkit-details-marker,
+.cnab-container-item > .cnab-container-item-title::-webkit-details-marker {
+  display: none;
+}
+
+.cnab-container-item > .cnab-container-item-title {
+  list-style: none;
+}
+
+/* ── Item ────────────────────────────────────────────────────────────────── */
+
+.cnab-container-item {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+.cnab-container-item:not(:last-child) {
+  margin-block-end: var(--cnab-container-item-space-between);
+}
+
+/* Content container border */
+.cnab-container-item > .e-con {
+  border: var(--cnab-container-border-width) var(--cnab-container-border-style)
+    var(--cnab-container-border-color);
+}
+
+/* ── Header / Summary ────────────────────────────────────────────────────── */
+
+.cnab-container-item-title {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: var(--cnab-container-padding);
+  border-width: var(--cnab-container-border-width);
+  border-color: var(--cnab-container-border-color);
+  border-style: var(--cnab-container-border-style);
+  border-radius: var(--cnab-container-border-radius);
+  gap: var(--cnab-container-icon-gap);
+  color: var(--cnab-container-title-normal-color);
+  background-color: var(--cnab-container-title-background-color);
+  user-select: none;
+  pointer-events: none; /* Prevent clicking the summary (which has its own toggle behavior) */
+  list-style: none; /* Firefox */
+}
+
+.cnab-container-item-title:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
+.cnab-container-item-title-header {
+  display: flex;
+  flex: 1;
+}
+
+.cnab-container-item-title-header h1,
+.cnab-container-item-title-header h2,
+.cnab-container-item-title-header h3,
+.cnab-container-item-title-header h4,
+.cnab-container-item-title-header h5,
+.cnab-container-item-title-header h6,
+.cnab-container-item-title-header p {
+  margin-block-start: 0;
+  margin-block-end: 0;
+}
+
+.cnab-container-item-title-text {
+  font-size: var(--cnab-container-title-font-size);
+}
+
+/* ── Icon ────────────────────────────────────────────────────────────────── */
+
+.cnab-container-item-title-icon {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  order: var(--cnab-container-title-icon-order);
+  flex-shrink: 0;
+}
+
+.cnab-container-item-title-icon span {
+  height: var(--cnab-container-icon-size);
+  display: flex;
+  align-items: center;
+}
+
+.cnab-container-item-title-icon span > i {
+  color: var(--cnab-container-icon-normal-color);
+  font-size: var(--cnab-container-icon-size);
+}
+
+.cnab-container-item-title-icon span > svg {
+  fill: var(--cnab-container-icon-normal-color);
+  height: var(--cnab-container-icon-size);
+  width: auto;
+}
+
+/* Default: show closed icon */
+.cnab-container-item-title-icon .e-opened {
+  display: none;
+}
+
+.cnab-container-item-title-icon .e-closed {
+  display: flex;
+}
+
+/* ── Hover state ─────────────────────────────────────────────────────────── */
+
+.cnab-container-item:not([open]) > .cnab-container-item-title:hover {
+  color: var(--cnab-container-title-hover-color);
+}
+
+.cnab-container-item:not([open])
+  > .cnab-container-item-title:hover
+  .cnab-container-item-title-icon
+  span
+  > i {
+  color: var(--cnab-container-icon-hover-color);
+}
+
+.cnab-container-item:not([open])
+  > .cnab-container-item-title:hover
+  .cnab-container-item-title-icon
+  span
+  > svg {
+  fill: var(--cnab-container-icon-hover-color);
+}
+
+/* ── Closed state: hide the content container ────────────────────────────── */
+
+.cnab-container-item:not([open]) > .e-con {
+  display: none;
+}
+
+/* ── Open state ──────────────────────────────────────────────────────────── */
+
+.cnab-container-item[open] > .cnab-container-item-title {
+  color: var(--cnab-container-title-active-color);
+}
+
+.cnab-container-item[open]
+  > .cnab-container-item-title
+  .cnab-container-item-title-icon
+  .e-opened {
+  display: flex;
+}
+
+.cnab-container-item[open]
+  > .cnab-container-item-title
+  .cnab-container-item-title-icon
+  .e-closed {
+  display: none;
+}
+
+.cnab-container-item[open]
+  > .cnab-container-item-title
+  .cnab-container-item-title-icon
+  span
+  > i {
+  color: var(--cnab-container-icon-active-color);
+}
+
+.cnab-container-item[open]
+  > .cnab-container-item-title
+  .cnab-container-item-title-icon
+  span
+  > svg {
+  fill: var(--cnab-container-icon-active-color);
+}
+
+/* ── Editor: always show content so it's editable ───────────────────────── */
+
+.elementor-editor-active .cnab-container-item:not([open]) > .e-con {
+  display: block;
+}
