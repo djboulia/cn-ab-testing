@@ -110,9 +110,11 @@ Filtered entries are validated the same way as ones entered in the admin. Option
 ## Widget A/B tests (section/widget level)
 
 1. In the Elementor editor, search for **A/B Test** (under the _A/B Testing_ category) and drag it onto the canvas.
-2. In the **Experiment** panel, set **Experiment Key** (e.g. `donate_cta`).
+2. In the **Experiment** panel, choose the experiment from the **Experiment** dropdown. It lists every experiment set up under Settings → A/B Testing, with its variants in brackets, and marks paused ones.
 3. Build the control content in the first variant and the test content in the second.
 4. The second variant's **name** is its variant key and must match a variant in the experiment (default `test`).
+
+The editor preview shows a warning when no experiment is chosen, when the experiment isn't set up or is paused, or when the second variant's name doesn't match any of the experiment's variants.
 
 5. **Count Exposure When:** with **Shown on the page** (the default), the exposure is recorded as soon as the variant is revealed. Choose **Scrolled into view** for tests below the fold. The exposure is then recorded only once the variant is at least half visible (or fills half the screen), so visitors who never scroll that far aren't counted. That makes real differences easier to detect.
 

@@ -118,6 +118,67 @@ class CNAB_Container_Widget extends Widget_Nested_Base
         return 'cnab-widget-accordion';
     }
 
+    /**
+     * Experiments for the editor, keyed by experiment key.
+     *
+     * @return array<string, array{status: string, variants: string[], description: string}>
+     */
+    private static function experiment_summaries(): array
+    {
+        $out = [];
+        foreach (\CNAB\Experiments::all() as $key => $exp) {
+            $out[$key] = [
+                'status'      => $exp['status'],
+                'variants'    => array_column($exp['variants'], 'key'),
+                'description' => $exp['description'],
+            ];
+        }
+        return $out;
+    }
+
+    /**
+     * Options for the Experiment dropdown: "donate_cta [control, test]".
+     */
+    private function experiment_options(): array
+    {
+        $options = ['' => __('— Choose an experiment —', 'cn-ab-testing')];
+        foreach (self::experiment_summaries() as $key => $exp) {
+            $label = $key . ' [' . implode(', ', $exp['variants']) . ']';
+            if ('' !== $exp['description']) {
+                $label .= ' — ' . $exp['description'];
+            }
+            if (\CNAB\Experiments::STATUS_ACTIVE !== $exp['status']) {
+                $label .= ' ' . __('(paused)', 'cn-ab-testing');
+            }
+            $options[$key] = $label;
+        }
+        return $options;
+    }
+
+    /**
+     * Problems worth showing in the editor for this widget's setup.
+     *
+     * @return string[]
+     */
+    private static function editor_warnings(string $flag_key, string $variant_key, array $experiments): array
+    {
+        if ('' === $flag_key) {
+            return [__('Choose an experiment in the Experiment panel.', 'cn-ab-testing')];
+        }
+        if (! isset($experiments[$flag_key])) {
+            return [__('This widget\'s experiment isn\'t set up in Settings → A/B Testing, so visitors will see the control.', 'cn-ab-testing')];
+        }
+        $warnings = [];
+        $exp      = $experiments[$flag_key];
+        if (\CNAB\Experiments::STATUS_ACTIVE !== $exp['status']) {
+            $warnings[] = __('This experiment is paused, so visitors see the control.', 'cn-ab-testing');
+        }
+        if (! in_array($variant_key, $exp['variants'], true)) {
+            $warnings[] = __('The second variant\'s name doesn\'t match any of the experiment\'s variants:', 'cn-ab-testing') . ' ' . implode(', ', $exp['variants']);
+        }
+        return $warnings;
+    }
+
     protected function register_controls()
     {
         if (null === $this->optimized_markup) {
@@ -130,11 +191,16 @@ class CNAB_Container_Widget extends Widget_Nested_Base
         ]);
 
         $this->add_control('flag_key', [
-            'label'       => __('Experiment Key', 'cn-ab-testing'),
-            'type'        => Controls_Manager::TEXT,
-            'placeholder' => 'my-homepage-test',
-            'description' => __('The experiment key from Settings → A/B Testing — must match exactly. The second variant\'s name must match one of the experiment\'s variant keys (default: test).', 'cn-ab-testing'),
-            'dynamic'     => ['active' => false],
+            'label'       => __('Experiment', 'cn-ab-testing'),
+            'type'        => Controls_Manager::SELECT,
+            'default'     => '',
+            'options'     => $this->experiment_options(),
+            'label_block' => true,
+            'description' => sprintf(
+                /* translators: %s: link to the settings page */
+                __('Experiments are set up in %s. The second variant\'s name below must match one of the experiment\'s variants (shown in brackets).', 'cn-ab-testing'),
+                '<a href="' . esc_url(admin_url('options-general.php?page=cnab-settings')) . '" target="_blank">' . esc_html__('Settings → A/B Testing', 'cn-ab-testing') . '</a>'
+            ),
         ]);
 
         $this->add_control('exposure', [
@@ -201,10 +267,10 @@ class CNAB_Container_Widget extends Widget_Nested_Base
         $variant_key     = sanitize_key($settings['items'][1]['item_title'] ?? 'test'); // we use the first variant's name as the variant key for the frontend
 
         if ($is_editor) {
-            // ── Validation notice (editor only) ──────────────────────────────────
-            if (! $flag_key) {
-                echo '<div style="padding:.75em 1em;background:#fff3cd;border-left:4px solid #ffc107;margin-bottom:8px;font-size:13px;">' .
-                    esc_html__('⚠ Set an Experiment Key in the Experiment panel.', 'cn-ab-testing') .
+            // ── Validation notices (editor only) ─────────────────────────────────
+            foreach (self::editor_warnings($flag_key, $variant_key, self::experiment_summaries()) as $warning) {
+                echo '<div style="padding:.75em 1em;background:#fff3cd;border-left:4px solid #ffc107;margin-bottom:8px;font-size:13px;">⚠ ' .
+                    esc_html($warning) .
                     '</div>';
             }
 
@@ -328,14 +394,31 @@ class CNAB_Container_Widget extends Widget_Nested_Base
     {
         ?>
         <#
-            var flagKey=settings.flag_key || '' ;
+            var flagKey = settings.flag_key || '';
+            var variantKey = ( ( settings.items && settings.items[1] && settings.items[1].item_title ) || 'test' )
+                .toLowerCase().replace( /[^a-z0-9_\-]/g, '' );
+            var cnabExperiments = <?php echo wp_json_encode((object) self::experiment_summaries()); ?>;
+            var cnabWarnings = [];
+            var cnabExp = flagKey ? cnabExperiments[ flagKey ] : null;
+            if ( ! flagKey ) {
+                cnabWarnings.push( <?php echo wp_json_encode(__('Choose an experiment in the Experiment panel.', 'cn-ab-testing')); ?> );
+            } else if ( ! cnabExp ) {
+                cnabWarnings.push( <?php echo wp_json_encode(__('This widget\'s experiment isn\'t set up in Settings → A/B Testing, so visitors will see the control.', 'cn-ab-testing')); ?> );
+            } else {
+                if ( cnabExp.status !== 'active' ) {
+                    cnabWarnings.push( <?php echo wp_json_encode(__('This experiment is paused, so visitors see the control.', 'cn-ab-testing')); ?> );
+                }
+                if ( cnabExp.variants.indexOf( variantKey ) < 0 ) {
+                    cnabWarnings.push( <?php echo wp_json_encode(__('The second variant\'s name doesn\'t match any of the experiment\'s variants:', 'cn-ab-testing')); ?> + ' ' + cnabExp.variants.join( ', ' ) );
+                }
+            }
             #>
 
-            <# if ( ! flagKey ) { #>
+            <# _.each( cnabWarnings, function( warning ) { #>
                 <div style="padding:.75em 1em;background:#fff3cd;border-left:4px solid #ffc107;margin-bottom:8px;font-size:13px;">
-                    ⚠ Set an Experiment Key in the Experiment panel.
+                    ⚠ {{ warning }}
                 </div>
-                <# } #>
+            <# } ); #>
 
                     <div class="cnab-container" aria-label="Accordion. Open links with Enter or Space, close with Escape, and navigate with Arrow Keys">
                         <# if ( settings['items'] ) {
