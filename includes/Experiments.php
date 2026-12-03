@@ -22,6 +22,10 @@ if (! defined('ABSPATH')) {
  *                 ['key' => 'control', 'weight' => 50],
  *                 ['key' => 'test',    'weight' => 50],
  *             ],
+ *             // Optional, shown to people analyzing results:
+ *             'goal'       => 'Goal: Donation completed',
+ *             'started_at' => '2026-12-01',
+ *             'report_url' => 'https://heapanalytics.com/app/...',
  *         ];
  *         return $experiments;
  *     });
@@ -130,6 +134,10 @@ class Experiments
 			'status'      => $status,
 			'traffic'     => $traffic,
 			'variants'    => $variants,
+			// For people analyzing results; not used for bucketing.
+			'goal'        => (string) ($raw['goal'] ?? ''),
+			'started_at'  => (string) ($raw['started_at'] ?? ''),
+			'report_url'  => (string) ($raw['report_url'] ?? ''),
 		];
 	}
 

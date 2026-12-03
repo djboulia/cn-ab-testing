@@ -72,6 +72,13 @@ Each experiment has its own card:
 | **Visitors in experiment** | Percentage of visitors included. Visitors left out see control and are not counted. |
 | **Variants** | One row per variant, with a name and a **share of visitors** (%). The first row is always `control`. **+ Add variant** and **Split evenly** help set shares, and the running **Total** turns red if the shares don't add up to 100%. With two variants, changing one share sets the other automatically. |
 
+**Measuring results** (on each card):
+
+- **Goal:** the Heap event that counts as success, e.g. `Goal: Donation completed`.
+- **Started on:** filled in automatically the first time the experiment is set to Active. Edit it if you restart a test. The card shows how many days the test has been running.
+- **Heap report link:** paste the saved Heap report's URL to get a **View results in Heap** button.
+- **How to check results in Heap:** step-by-step instructions filled in with this experiment's key, goal, start date and expected split. It's open until a report link is saved.
+
 **Remove** marks an experiment for removal when you save (**Undo remove** reverses it). If shares don't add up to 100% when you save, they're applied in proportion and a notice says so.
 
 General settings:
@@ -97,7 +104,7 @@ add_filter('phab_experiments', function (array $experiments) {
 });
 ```
 
-Filtered entries are validated the same way as ones entered in the admin.
+Filtered entries are validated the same way as ones entered in the admin. Optional `goal`, `started_at` (`Y-m-d`) and `report_url` keys are shown to people analyzing results.
 
 ---
 

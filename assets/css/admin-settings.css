@@ -21,7 +21,8 @@
 }
 .phab-exp-removed .phab-field-desc,
 .phab-exp-removed .phab-field-traffic,
-.phab-exp-removed .phab-field-variants {
+.phab-exp-removed .phab-field-variants,
+.phab-exp-removed .phab-field-results {
   display: none;
 }
 .phab-removed-note {
@@ -123,7 +124,50 @@
   color: #b32d2e;
 }
 
+/* Measuring results */
+.phab-field-results {
+  border-top: 1px solid #dcdcde;
+  padding-top: 14px;
+}
+.phab-results-grid {
+  display: grid;
+  grid-template-columns: 1fr 160px;
+  gap: 10px 16px;
+}
+.phab-results-grid label > span {
+  display: block;
+  color: #646970;
+  margin-bottom: 3px;
+}
+.phab-results-grid input {
+  width: 100%;
+}
+.phab-results-grid .phab-results-url {
+  grid-column: 1 / -1;
+}
+.phab-guide {
+  margin-top: 10px;
+  background: #f6f7f7;
+  border: 1px solid #dcdcde;
+  border-radius: 4px;
+  padding: 8px 14px;
+}
+.phab-guide summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.phab-guide ol {
+  margin: 10px 0 4px 20px;
+}
+.phab-guide li {
+  margin-bottom: 6px;
+  line-height: 1.5;
+}
+
 @media (max-width: 600px) {
+  .phab-results-grid {
+    grid-template-columns: 1fr;
+  }
   .phab-exp {
     padding: 12px;
   }

@@ -152,11 +152,27 @@ class Settings
 				'status'      => $status,
 				'traffic'     => max(0, min(100, (float) ($row['traffic'] ?? 100))),
 				'variants'    => $variants,
+				'goal'        => sanitize_text_field($row['goal'] ?? ''),
+				'started_at'  => $this->sanitize_start_date($row['started_at'] ?? '', $status),
+				'report_url'  => esc_url_raw(trim((string) ($row['report_url'] ?? '')), ['http', 'https']),
 			];
 		}
 		$output['experiments'] = $experiments;
 
 		return $output;
+	}
+
+	/**
+	 * Y-m-d start date. Filled in with today when an experiment is active
+	 * and has no start date yet (i.e. the first time it is activated).
+	 */
+	private function sanitize_start_date($value, string $status): string
+	{
+		$value = trim((string) $value);
+		if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $value, $m) && checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
+			return $value;
+		}
+		return Experiments::STATUS_ACTIVE === $status ? current_time('Y-m-d') : '';
 	}
 
 	/**
@@ -306,6 +322,9 @@ class Settings
 		$desc     = $exp['description'] ?? '';
 		$status   = $exp['status'] ?? Experiments::STATUS_PAUSED;
 		$traffic  = $exp ? (float) $exp['traffic'] : 100.0;
+		$goal       = (string) ($exp['goal'] ?? '');
+		$started    = (string) ($exp['started_at'] ?? '');
+		$report_url = (string) ($exp['report_url'] ?? '');
 		$variants = $exp ? self::as_percentages($exp['variants']) : [
 			['key' => 'control', 'weight' => 50.0],
 			['key' => 'test', 'weight' => 50.0],
@@ -377,8 +396,138 @@ class Settings
 					</tfoot>
 				</table>
 			</div>
+
+			<div class="phab-field phab-field-results">
+				<span><?php esc_html_e('Measuring results', 'posthog-ab'); ?></span>
+				<div class="phab-results-grid">
+					<label>
+						<span><?php esc_html_e('Goal (Heap event name)', 'posthog-ab'); ?></span>
+						<input type="text" name="<?php echo esc_attr($prefix . '[goal]'); ?>" value="<?php echo esc_attr($goal); ?>" placeholder="<?php esc_attr_e('Goal: Donation completed', 'posthog-ab'); ?>">
+					</label>
+					<label>
+						<span><?php esc_html_e('Started on', 'posthog-ab'); ?></span>
+						<input type="date" name="<?php echo esc_attr($prefix . '[started_at]'); ?>" value="<?php echo esc_attr($started); ?>">
+					</label>
+					<label class="phab-results-url">
+						<span><?php esc_html_e('Heap report link', 'posthog-ab'); ?></span>
+						<input type="url" name="<?php echo esc_attr($prefix . '[report_url]'); ?>" value="<?php echo esc_attr($report_url); ?>" placeholder="https://heapanalytics.com/app/...">
+					</label>
+				</div>
+				<p class="description">
+					<?php
+					if ($started && Experiments::STATUS_ACTIVE === $status) {
+						$days = self::days_since($started);
+						echo esc_html(sprintf(
+							/* translators: %d: number of days */
+							_n('Running for %d day.', 'Running for %d days.', $days, 'posthog-ab'),
+							$days
+						)) . ' ';
+					}
+					esc_html_e('The start date is filled in when the experiment is first set to Active. Change it if you restart the test.', 'posthog-ab');
+					?>
+				</p>
+				<?php if ($report_url) : ?>
+					<p><a class="button button-primary" href="<?php echo esc_url($report_url); ?>" target="_blank" rel="noopener"><?php esc_html_e('View results in Heap', 'posthog-ab'); ?> &rarr;</a></p>
+				<?php endif; ?>
+				<?php if (! $is_new) : ?>
+					<?php $this->render_results_guide($exp); ?>
+				<?php endif; ?>
+			</div>
 		</div>
 		<?php
+	}
+
+	/**
+	 * Step-by-step Heap instructions, filled in with this experiment's values.
+	 */
+	private function render_results_guide(array $exp): void
+	{
+		$key        = $exp['key'];
+		$goal       = trim((string) ($exp['goal'] ?? ''));
+		$started    = (string) ($exp['started_at'] ?? '');
+		$report_url = (string) ($exp['report_url'] ?? '');
+		$shares     = implode(', ', array_map(function ($v) {
+			return $v['key'] . ' ' . self::number((float) $v['weight']) . '%';
+		}, self::as_percentages($exp['variants'])));
+		$date_fmt   = get_option('date_format') ?: 'Y-m-d';
+		$start_text = $started ? date_i18n($date_fmt, strtotime($started)) : __('the day the experiment was set to Active', 'posthog-ab');
+		$min_end    = $started ? date_i18n($date_fmt, strtotime($started . ' +14 days')) : '';
+		$traffic    = (float) $exp['traffic'];
+		?>
+		<details class="phab-guide"<?php echo $report_url ? '' : ' open'; ?>>
+			<summary><?php esc_html_e('How to check results in Heap', 'posthog-ab'); ?></summary>
+			<ol>
+				<li>
+					<?php esc_html_e('In Heap, create a new Funnel chart (or start from Heap\'s chart template "How does my experiment affect conversion rate?").', 'posthog-ab'); ?>
+				</li>
+				<li>
+					<?php esc_html_e('First step: the event', 'posthog-ab'); ?> <code>Experiment Viewed</code>,
+					<?php esc_html_e('filtered where', 'posthog-ab'); ?> <code>experiment</code> <?php esc_html_e('equals', 'posthog-ab'); ?> <code><?php echo esc_html($key); ?></code>.
+				</li>
+				<li>
+					<?php esc_html_e('Second step: the goal event', 'posthog-ab'); ?>
+					<?php if ('' !== $goal) : ?>
+						<code><?php echo esc_html($goal); ?></code>.
+					<?php else : ?>
+						<em><?php esc_html_e('(not set yet; fill in "Goal" above, e.g. the donation confirmation page view)', 'posthog-ab'); ?></em>.
+					<?php endif; ?>
+				</li>
+				<li>
+					<?php esc_html_e('Group by the property', 'posthog-ab'); ?> <code>variant</code>.
+				</li>
+				<li>
+					<?php
+					echo esc_html(sprintf(
+						/* translators: %s: start date */
+						__('Date range: from %s to today. Count unique users, and exclude internal or staff traffic if your Heap account has a filter for it.', 'posthog-ab'),
+						$start_text
+					));
+					?>
+				</li>
+				<li>
+					<?php
+					echo esc_html(sprintf(
+						/* translators: %s: e.g. "control 50%, test 50%" */
+						__('Check the split first: the number of users in each variant should be close to %s. If it is far off, something is wrong with the setup; ask for help before reading the results.', 'posthog-ab'),
+						$shares
+					));
+					if ($traffic < 100) {
+						echo ' ' . esc_html(sprintf(
+							/* translators: %s: percentage */
+							__('(Only %s%% of visitors are in this experiment, so totals will be lower than the page\'s traffic.)', 'posthog-ab'),
+							self::number($traffic)
+						));
+					}
+					?>
+				</li>
+				<li>
+					<?php esc_html_e('Compare the conversion rate of each variant with control.', 'posthog-ab'); ?>
+					<?php
+					if ($min_end) {
+						echo esc_html(sprintf(
+							/* translators: %s: date */
+							__('As a rule of thumb, don\'t pick a winner before %s (two full weeks), and only when the difference has held steady for several days. Small differences on small numbers are usually noise.', 'posthog-ab'),
+							$min_end
+						));
+					} else {
+						esc_html_e('As a rule of thumb, run for at least two full weeks, and only pick a winner when the difference has held steady for several days. Small differences on small numbers are usually noise.', 'posthog-ab');
+					}
+					?>
+				</li>
+				<li>
+					<?php esc_html_e('Save the chart, add it to your team\'s experiments dashboard, and paste its link into "Heap report link" above so everyone can open it with one click.', 'posthog-ab'); ?>
+				</li>
+			</ol>
+		</details>
+		<?php
+	}
+
+	/** Whole days from a Y-m-d date to today (site timezone). */
+	private static function days_since(string $date): int
+	{
+		$start = strtotime($date . ' 00:00:00');
+		$today = strtotime(current_time('Y-m-d') . ' 00:00:00');
+		return max(0, (int) floor(($today - $start) / DAY_IN_SECONDS));
 	}
 
 	private function render_variant_row(string $i, string $j, string $key, float $weight, bool $locked): void
